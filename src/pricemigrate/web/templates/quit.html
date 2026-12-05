@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Quit — Price Migrator{% endblock %}
+{% block content %}
+<section class="card">
+{% if confirm_needed %}
+  <h1>Quit while customers are being moved?</h1>
+  <p>A run is in progress. If you quit, it stops after the customer being changed right now. Everything done so far
+     is saved, and you can resume later from the Home page.</p>
+  <div class="actions">
+    <form method="post" action="/quit">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <input type="hidden" name="confirm" value="yes">
+      <button class="button button-danger" type="submit">Stop the run and quit</button>
+    </form>
+    <a class="button button-secondary" href="/">Keep running</a>
+  </div>
+{% else %}
+  <h1>Price Migrator has quit</h1>
+  {% if stopping_run %}<p>The run stops after the customer being changed right now. You can resume it next time.</p>{% endif %}
+  <p>You can close this tab. To use Price Migrator again, open it from its icon.</p>
+{% endif %}
+</section>
+{% endblock %}

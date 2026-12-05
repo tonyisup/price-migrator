@@ -1,0 +1,36 @@
+{# Progress of the current or last job. Polls every second while the job runs. #}
+<div id="job" class="job"{% if job and job.running %} hx-get="/jobs/current" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+{% if job %}
+  {% set what = {"preview": "Preview", "run": "Run", "verify": "Check"}[job.kind] %}
+  {% if job.running %}
+    <p class="job-phase">{{ job.phase or "Starting" }}{% if job.stopping %} — stopping after the current customer{% endif %}…</p>
+    {% if job.total %}
+      <progress max="{{ job.total }}" value="{{ job.done }}"></progress>
+      <p class="muted">{{ job.done }} of {{ job.total }}</p>
+    {% else %}
+      <progress></progress>
+      <p class="muted">{{ job.done }} looked at so far</p>
+    {% endif %}
+    {% if job.kind == "run" %}
+      <ul class="counts">
+        <li>Moved <strong>{{ job.counts.get("updated", 0) }}</strong></li>
+        <li>Skipped <strong>{{ job.counts.get("skipped", 0) }}</strong></li>
+        <li>Needs review <strong>{{ job.counts.get("review", 0) }}</strong></li>
+        <li>Failed <strong>{{ job.counts.get("failed", 0) }}</strong></li>
+      </ul>
+    {% endif %}
+    {% if not job.stopping %}
+    <form method="post" action="/jobs/stop" hx-post="/jobs/stop" hx-target="#job" hx-swap="outerHTML">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <button class="button button-secondary" type="submit">Stop</button>
+    </form>
+    {% endif %}
+  {% elif job.state == "failed" %}
+    <p class="notice notice-error">{{ what }} didn't finish: {{ job.error }}</p>
+  {% elif job.state == "stopped" %}
+    <p class="notice">{{ what }} stopped. Everything done so far is saved; you can resume.</p>
+  {% else %}
+    <p class="notice notice-ok">{{ what }} finished.</p>
+  {% endif %}
+{% endif %}
+</div>

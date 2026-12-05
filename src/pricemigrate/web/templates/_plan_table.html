@@ -1,0 +1,44 @@
+{% from "_macros.html" import swap, sort_link, pager, who, stripe_link, hidden_except %}
+{% set t = plan_table %}
+<div id="plan-table">
+  <form method="get" action="/migrations/{{ m.id }}" class="filters" hx-get="/migrations/{{ m.id }}"
+        hx-trigger="input delay:300ms, change, submit" {{ swap("plan-table") }}>
+    {{ hidden_except(request.query_params, ["q", "outcome", "page"]) }}
+    <input id="plan-q" class="search" type="search" name="q" value="{{ t.q }}" placeholder="Search name, email or ID" aria-label="Search customers to move">
+    {% if has_run %}
+    <select name="outcome" aria-label="Show">
+      {% for value, label in outcome_filters.items() %}<option value="{{ value }}"{% if value == outcome %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    {% endif %}
+    <p class="muted count">{% if t.filtered != t.total %}Showing {{ t.filtered }} of {{ t.total }}.{% else %}{{ t.total }} customer{{ "s" if t.total != 1 }}.{% endif %}</p>
+  </form>
+  {% if t.rows %}
+  <div class="table-box">
+  <table>
+    <thead><tr>
+      <th>{{ sort_link("Customer", "customer", t, url, "sort", "dir", "page", "plan-table") }}</th>
+      <th>{{ sort_link("Status", "status", t, url, "sort", "dir", "page", "plan-table") }}</th>
+      <th>{{ sort_link("Price now → new", "amount", t, url, "sort", "dir", "page", "plan-table") }}</th>
+      <th>Qty</th>
+      <th>{{ sort_link("Next renewal", "renewal", t, url, "sort", "dir", "page", "plan-table") }}</th>
+      {% if has_run %}<th>{{ sort_link("Result", "result", t, url, "sort", "dir", "page", "plan-table") }}</th>{% endif %}
+      <th></th>
+    </tr></thead>
+    <tbody>
+    {% for r in t.rows %}
+      <tr>
+        <td>{{ who(r) }}</td>
+        <td>{{ r.status|status }}</td>
+        <td>{{ r.old_amount|money(r.currency) }} → <strong>{{ r.new_amount|money(r.currency) }}</strong></td>
+        <td>{{ r.quantity if r.quantity is not none else "—" }}</td>
+        <td>{{ r.next_renewal or "—" }}{% if r.cancel_at_period_end %}<br><span class="muted">cancels then</span>{% endif %}</td>
+        {% if has_run %}<td><span class="outcome outcome-{{ r.outcome or 'pending' }}">{{ r.outcome|outcome }}</span>{% if r.outcome_detail %}<br><span class="muted">{{ r.outcome_detail }}</span>{% endif %}</td>{% endif %}
+        <td>{{ stripe_link(r.subscription_id, live) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {{ pager(t, url, "page", "plan-table") }}
+  {% elif t.total %}<p>No customers match.</p>{% endif %}
+</div>

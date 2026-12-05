@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+{% if job and job.running %}
+<section class="card">
+  <h2>In progress</h2>
+  {% include "_job.html" %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h1>Stripe accounts</h1>
+  {% if connections %}
+  <table>
+    <thead><tr><th>Name</th><th>Stripe account</th><th>Mode</th><th></th></tr></thead>
+    <tbody>
+    {% for c in connections %}
+      <tr>
+        <td><a href="/connections/{{ c.id }}">{{ c.label }}</a></td>
+        <td>{{ c.account_name or "—" }}</td>
+        <td>{% if c.livemode %}<span class="tag tag-live">Live</span>{% else %}<span class="tag tag-test">Practice</span>{% endif %}</td>
+        <td><a class="button" href="/connections/{{ c.id }}/new">Start a price change</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No Stripe account connected yet.</p>
+  {% endif %}
+  <p><a class="button" href="/connect">Connect a Stripe account</a></p>
+</section>
+
+<section class="card">
+  <h1>Price changes</h1>
+  {% if migrations %}
+  <table>
+    <thead><tr><th>Started</th><th>Account</th><th>Change</th><th>Status</th><th>Customers</th><th></th></tr></thead>
+    <tbody>
+    {% for m in migrations %}
+      <tr>
+        <td>{{ m.created_at[:10] }}</td>
+        <td>{{ m.connection.label if m.connection else "(removed)" }}{% if m.connection and m.connection.livemode %} <span class="tag tag-live">Live</span>{% endif %}</td>
+        <td>
+          {% for p in m.current_prices %}{{ p|price if p.currency else p.id }}{% if not loop.last %}, {% endif %}{% endfor %}
+          → {{ m.new_price|price if m.new_price.currency else m.new_price.id }}
+        </td>
+        <td>{{ m.state|state }}{% if m.error %}<br><span class="muted">{{ m.error }}</span>{% endif %}</td>
+        <td>
+          {% if m.preview_counts %}{{ m.outcomes.get("updated", 0) }} of {{ m.preview_counts.to_update }} moved{% if m.preview_counts.needs_review %}, {{ m.preview_counts.needs_review }} to review{% endif %}{% else %}—{% endif %}
+          {% if m.checked and m.checked.not_migrated %}<br><strong>The check found {{ m.checked.not_migrated }} not on the new price.</strong>{% endif %}
+        </td>
+        <td>{% if m.state == "stopped" %}<a class="button" href="/migrations/{{ m.id }}">Resume</a>{% else %}<a href="/migrations/{{ m.id }}">Open</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No price changes yet.</p>
+  {% endif %}
+</section>
+{% endblock %}

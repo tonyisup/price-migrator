@@ -1,0 +1,26 @@
+{# One run form. form_kind: "batch" (a few customers) or "rest" (everyone not moved yet). #}
+<form method="post" action="/migrations/{{ m.id }}/run" class="stack">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <input type="hidden" name="kind" value="{{ form_kind }}">
+  <input type="hidden" name="after" value="{{ runs|length }}">
+  {% if form_kind == "batch" %}
+    <label for="batch_size">How many customers in the test batch?</label>
+    <input class="narrow" id="batch_size" name="batch_size" type="number" min="1" max="{{ pending }}" value="{{ default_batch }}" required>
+    {% set n_label = "the number in the batch" %}
+  {% else %}
+    {% if only_batches and checked %}
+    <input type="hidden" name="checked" value="yes">
+    <p class="notice notice-ok">You've checked the test batch in Stripe. <a href="/migrations/{{ m.id }}?step=batch">See it again</a></p>
+    {% elif only_batches %}
+    <label class="check"><input type="checkbox" name="checked" value="yes" required>
+      I've checked the test batch customers in Stripe and they look right.</label>
+    {% endif %}
+    {% set n_label = pending %}
+  {% endif %}
+  {% if live %}
+    <label for="confirm-{{ form_kind }}">This changes real customers. To confirm, type {{ n_label }}{% if form_kind == "rest" %} (the number of customers){% endif %}:</label>
+    <input class="narrow" id="confirm-{{ form_kind }}" name="confirm_count" type="text" inputmode="numeric" autocomplete="off" required>
+  {% endif %}
+  <p><button class="button{% if live %} button-danger{% endif %}" type="submit">
+    {% if form_kind == "batch" %}Move the test batch{% else %}Move {{ pending }} customer{{ "s" if pending != 1 }}{% endif %}</button></p>
+</form>

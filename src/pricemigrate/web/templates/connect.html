@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Connect a Stripe account — Price Migrator{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Connect a Stripe account</h1>
+  <p>Paste a <strong>restricted key</strong> from Stripe. It is checked with Stripe, then kept in your Mac's
+     Keychain. It is never shown again, and it isn't saved anywhere else.</p>
+  {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/connect" class="stack">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label for="api_key">Restricted key</label>
+    <input id="api_key" name="api_key" type="password" required autocomplete="off" autocapitalize="off"
+           spellcheck="false" placeholder="rk_live_… or rk_test_…">
+    <label for="label">Name for this account <span class="muted">(optional)</span></label>
+    <input id="label" name="label" type="text" maxlength="60" value="{{ label or '' }}" placeholder="e.g. My shop">
+    <p><button class="button" type="submit">Check and save</button>
+       <a href="/" class="button button-secondary">Cancel</a></p>
+  </form>
+  <p class="muted">Checking makes a few read-only requests to Stripe. Nothing in Stripe changes.</p>
+</section>
+
+<section class="card">
+  <h2>How to create a restricted key</h2>
+  <ol class="steps">
+    <li>Open <a href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener noreferrer">API keys in the Stripe Dashboard</a>.
+        For a practice run, switch the Dashboard to your <strong>sandbox</strong> (test mode) first.</li>
+    <li>Click <strong>Create restricted key</strong>. If Stripe asks how you will use it, choose that it is
+        for your own use. Name it <em>Price Migrator</em>.</li>
+    <li>Set these permissions and leave everything else as <strong>None</strong>:
+      <ul>
+        <li><strong>Subscriptions</strong>: Write (to move customers to the new price)</li>
+        <li><strong>Prices</strong>: Read</li>
+        <li><strong>Products</strong>: Read</li>
+        <li><strong>Customers</strong>: Read (to show names and emails)</li>
+      </ul>
+    </li>
+    <li>Click <strong>Create key</strong>, copy the key (it starts with <code>rk_live_</code> or
+        <code>rk_test_</code>) and paste it above.</li>
+  </ol>
+  <p class="muted">A full secret key (<code>sk_…</code>) is refused: it could do anything in your account,
+     and this app only needs the four permissions above.</p>
+</section>
+{% endblock %}

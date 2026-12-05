@@ -1,0 +1,26 @@
+{# The preview's two lists as tabs: who moves (with results once a run started) and who needs
+   review. `plan_label` names the first tab. Switching tabs swaps only this block. #}
+{% from "_macros.html" import swap %}
+<div id="lists">
+  <div class="tabs" role="tablist">
+    {% set u = url(tab="move") %}
+    <a class="tab{% if tab == 'move' %} tab-on{% endif %}" role="tab" aria-selected="{{ 'true' if tab == 'move' else 'false' }}"
+       href="{{ u }}" hx-get="{{ u }}" {{ swap("lists") }}>{{ plan_label }} · {{ plan_table.total }}</a>
+    {% set u = url(tab="review") %}
+    <a class="tab{% if tab == 'review' %} tab-on{% endif %}" role="tab" aria-selected="{{ 'true' if tab == 'review' else 'false' }}"
+       href="{{ u }}" hx-get="{{ u }}" {{ swap("lists") }}>Needs review · {{ review_table.total }}</a>
+    {% if tab == "move" %}
+    <a class="tab-side" href="/migrations/{{ m.id }}/customers.csv" download>Download (CSV)</a>
+    {% elif review_table.total %}
+    <a class="tab-side" href="/migrations/{{ m.id }}/review.csv" download>Download (CSV)</a>
+    {% endif %}
+  </div>
+  {% if tab == "move" %}
+  <section id="plan">{% include "_plan_table.html" %}</section>
+  {% else %}
+  <section id="review">
+    <p class="muted">These subscriptions are not changed. Each line says why. You can handle them in Stripe yourself.</p>
+    {% include "_review_table.html" %}
+  </section>
+  {% endif %}
+</div>

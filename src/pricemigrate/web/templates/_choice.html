@@ -1,0 +1,23 @@
+{# What the chosen prices mean, and anything that blocks them. Re-rendered on every change. #}
+<div id="choice" aria-live="polite">
+{% if missing %}
+  <div class="choice-row">
+    <p class="muted">Choose {{ missing|join(" and ") }}.</p>
+    <button class="button" type="submit">Continue to preview</button>
+  </div>
+{% elif chk %}
+  {% if chk.blockers %}<p><strong>These prices can't be used together:</strong></p>{% endif %}
+  {% for b in chk.blockers %}<p class="notice notice-error" role="alert">{{ b }}</p>{% endfor %}
+  {% for w in chk.warnings %}<p class="notice">{{ w }}</p>{% endfor %}
+  <div class="choice-row">
+    {% if chk.ok %}
+    <p>Customers on
+      {% for p in chk.current %}<strong>{{ p.label }}</strong>{% if p.product_name %} ({{ p.product_name }}){% endif %}{% if not loop.last %} or {% endif %}{% endfor %}
+      will move to <strong>{{ chk.new.label }}</strong>{% if chk.new.product_name %} ({{ chk.new.product_name }}){% endif %}
+      at their next renewal.
+      <br><span class="muted">Next is a preview: nothing changes in Stripe until you confirm after it.</span></p>
+    {% else %}<p></p>{% endif %}
+    <button class="button" type="submit"{% if not chk.ok %} disabled{% endif %}>Continue to preview</button>
+  </div>
+{% endif %}
+</div>

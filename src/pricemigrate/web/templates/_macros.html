@@ -1,0 +1,47 @@
+{# Shared bits. `swap` makes a link or form replace just one table (with a normal page load as fallback). #}
+{% macro swap(target) %}hx-select="#{{ target }}" hx-target="#{{ target }}" hx-swap="outerHTML" hx-push-url="true"{% endmacro %}
+
+{% macro sort_link(label, key, tbl, url, sort_param, dir_param, page_param, target) -%}
+  {%- set active = tbl.sort == key -%}
+  {%- set next_dir = "asc" if active and tbl.desc else ("desc" if active else "asc") -%}
+  {%- set u = url(**{sort_param: key, dir_param: next_dir, page_param: ""}) -%}
+  <a href="{{ u }}" hx-get="{{ u }}" {{ swap(target) }} class="sort{% if active %} sort-active{% endif %}">{{ label }}{% if active %} {{ "↓" if tbl.desc else "↑" }}{% endif %}</a>
+{%- endmacro %}
+
+{% macro pager(tbl, url, page_param, target) %}
+  {% if tbl.pages > 1 %}
+  <p class="pager">
+    {% if tbl.page > 1 %}{% set u = url(**{page_param: tbl.page - 1}) %}<a href="{{ u }}" hx-get="{{ u }}" {{ swap(target) }}>← Previous</a>{% endif %}
+    <span class="muted">Page {{ tbl.page }} of {{ tbl.pages }}</span>
+    {% if tbl.page < tbl.pages %}{% set u = url(**{page_param: tbl.page + 1}) %}<a href="{{ u }}" hx-get="{{ u }}" {{ swap(target) }}>Next →</a>{% endif %}
+  </p>
+  {% endif %}
+{% endmacro %}
+
+{% macro who(r) %}
+  {{ r.customer_name or r.customer_email or r.customer_id or "(unknown customer)" }}
+  {% if r.customer_name and r.customer_email %}<br><span class="muted">{{ r.customer_email }}</span>{% endif %}
+{% endmacro %}
+
+{% macro stripe_link(sid, live) %}<a href="{{ sid|dashboard(live) }}" target="_blank" rel="noopener noreferrer">Show in Stripe</a>{% endmacro %}
+
+{% macro hidden_except(params, names) %}
+  {% for k, v in params.items() if k not in names %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+{% endmacro %}
+
+{# The steps of the rail. `steps` comes from migration_routes.rail_steps (or new_steps on the
+   picker); `base` is the migration's URL, or none before the migration exists. #}
+{% macro rail_steps(steps, base=none) %}
+<ol class="rail-steps">
+{% for s in steps %}
+  <li class="{{ s.status }}{% if s.viewed %} viewed{% endif %}"{% if s.viewed %} aria-current="step"{% endif %}>
+    <span class="dot" aria-hidden="true">{{ "✓" if s.status == "done" else s.number }}</span>
+    <span>
+      {% if s.open and base %}<a class="title" href="{{ base }}?step={{ s.key }}">{{ s.title }}</a>
+      {% else %}<span class="title">{{ s.title }}</span>{% endif %}
+      {% if s.note %}<span class="note">{{ s.note }}</span>{% endif %}
+    </span>
+  </li>
+{% endfor %}
+</ol>
+{% endmacro %}

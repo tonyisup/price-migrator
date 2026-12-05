@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% from "_macros.html" import who, stripe_link, rail_steps %}
+{% block title %}Price change #{{ m.id }} — Price Migrator{% endblock %}
+{% block content %}
+{% set c = m.preview_counts or {} %}
+{% set base = "/migrations/" ~ m.id %}
+{% macro from_to() %}{% for p in m.current_prices %}{{ p|price }}{% if not loop.last %} or {% endif %}{% endfor %} → {{ m.new_price|price }}{% endmacro %}
+{% set viewed = steps|selectattr("viewed")|list %}
+{# Re-reading an earlier step: a way back to the one with the next thing to do. #}
+{# The current job's progress (or why it stopped), under the heading of the step it belongs to.
+   A finished job needs no notice: the step shows its results. #}
+{% macro job_card() %}{% if this_job and (this_job.running or this_job.state != "done") and step == landing %}
+    <section class="block job-block">{% include "_job.html" %}</section>
+{% endif %}{% endmacro %}
+{% macro back_to_landing() %}{% if viewed and viewed[0].status == "done" %}<a class="button" href="{{ base }}">Go to {{ step_titles[landing] }} →</a>{% endif %}{% endmacro %}
+
+<div class="wizard">
+  <aside class="rail" aria-label="Steps">
+    <div class="rail-summary">
+      <span class="muted">Price change #{{ m.id }} ·</span>
+      <a href="/connections/{{ conn.id }}">{{ conn.label }}</a>
+      {% if live %}<span class="tag tag-live">Live</span>{% else %}<span class="tag tag-test">Practice</span>{% endif %}
+      <div class="rail-move">
+        {% for p in m.current_prices %}<strong>{{ p|price }}</strong>{% if p.product_name %} <span class="muted">{{ p.product_name }}</span>{% endif %}<br>{% endfor %}
+        → <strong>{{ m.new_price|price }}</strong>{% if m.new_price.product_name %} <span class="muted">{{ m.new_price.product_name }}</span>{% endif %}
+      </div>
+    </div>
+    {{ rail_steps(steps, base) }}
+    <p class="rail-links">
+      {% if runs %}<a href="{{ base }}?step=activity"{% if step == "activity" %} aria-current="page"{% endif %}>Activity log</a>{% endif %}
+      {% if m.preview_counts %}<a href="{{ base }}/customers.csv" download>Download customers (CSV)</a>{% endif %}
+    </p>
+  </aside>
+
+  <div class="step-main">
+    {% if m.error %}<p class="notice notice-error">{{ m.error }}</p>{% endif %}
+    {% if run_error %}<p class="notice notice-error" role="alert">{{ run_error }}</p>{% endif %}
+
+{# ------------------------------------------------------------------ 1. prices #}
+{% if step == "prices" %}
+    <div class="step-head"><h1>Prices</h1></div>
+    <dl class="facts">
+      <dt>Account</dt><dd><a href="/connections/{{ conn.id }}">{{ conn.label }}</a></dd>
+      <dt>From</dt><dd>{% for p in m.current_prices %}{{ p|price }}{% if p.product_name %} ({{ p.product_name }}){% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}</dd>
+      <dt>To</dt><dd><strong>{{ m.new_price|price }}</strong>{% if m.new_price.product_name %} ({{ m.new_price.product_name }}){% endif %}</dd>
+      <dt>Who</dt><dd>Customers with an active subscription{% if trialing %}, and customers in a free trial{% endif %}</dd>
+    </dl>
+    {% for w in m.warnings or [] %}<p class="notice">{{ w }}</p>{% endfor %}
+    <p class="muted">The prices of a price change can't be changed. To use different prices,
+      <a href="/connections/{{ conn.id }}/new">start a new price change</a>.</p>
+    <div class="step-foot"><span></span><a class="button" href="{{ base }}?step=preview">Preview →</a></div>
+
+{# ------------------------------------------------------------------ 2. preview #}
+{% elif step == "preview" %}
+    <div class="step-head">
+      <div>
+        <h1>{% if has_run %}The preview{% else %}Who will move{% endif %}</h1>
+        <p class="muted">{{ from_to() }}{% if not has_run %} · nothing has changed in Stripe yet{% endif %}</p>
+      </div>
+      {% if can_preview and not busy and m.preview_counts %}
+      <form method="post" action="{{ base }}/preview">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+        <button class="button button-secondary" type="submit">Preview again</button>
+      </form>
+      {% endif %}
+    </div>
+    {{ job_card() }}
+    {% for w in m.warnings or [] %}<p class="notice">{{ w }}</p>{% endfor %}
+
+    {% if m.state == "draft" and not busy %}
+    <section class="block">
+      <p>The preview looks up every subscription on the current price and shows who would move. Nothing changes in Stripe.</p>
+      <form method="post" action="{{ base }}/preview">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+        <button class="button" type="submit">Preview</button>
+      </form>
+    </section>
+    {% endif %}
+
+    {% if m.preview_counts %}
+    <div class="stats" id="preview">
+      <div class="stat"><b>{{ c.to_update }}</b><span>{{ "customer" if c.to_update == 1 else "customers" }} will move at their next renewal</span></div>
+      <div class="stat"><b>{{ c.needs_review }}</b><span>need{{ "s" if c.needs_review == 1 }} your review: left alone</span></div>
+      {% if c.already_on_new_price %}<div class="stat"><b>{{ c.already_on_new_price }}</b><span>already on the new price</span></div>{% endif %}
+      {% if can_preview and not busy %}
+      <form method="post" action="{{ base }}/statuses" class="stat stat-form">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+        <label class="check"><input type="checkbox" name="trialing" value="yes"{% if trialing %} checked{% endif %}> Also move customers in a free trial</label>
+        <button class="button button-secondary button-small" type="submit">Update preview</button>
+      </form>
+      {% elif trialing %}
+      <div class="stat"><span>Customers in a free trial are included.</span></div>
+      {% endif %}
+    </div>
+    <p class="muted">{% if not has_run %}Nobody is charged today. Each customer keeps paying their current price until their next renewal date, then pays the new price. {% endif %}Previewed {{ m.previewed_at[:16]|replace("T", " ") }} UTC.</p>
+    {% set plan_label = "Customers in the plan" if has_run else "Will move" %}
+    {% include "_lists.html" %}
+    {% endif %}
+
+    <div class="step-foot">
+      <a href="{{ base }}?step=prices">← Prices</a>
+      {% if landing == "preview" and m.state == "previewed" and pending %}
+      <a class="button" href="{{ base }}?step=batch">Continue to the test batch →</a>
+      {% else %}{{ back_to_landing() }}{% endif %}
+    </div>
+
+{# ------------------------------------------------------------------ 3. test batch #}
+{% elif step == "batch" %}
+    {% if batch_rows and not (busy and landing == "batch") %}
+    <div class="step-head"><h1>Check the test batch</h1></div>
+    {{ job_card() }}
+    <section id="batch" class="block">
+      <p>{{ "This customer was" if batch_rows|length == 1 else "These " ~ batch_rows|length ~ " customers were" }} in the test batch.
+         Open each one with <em>Show in Stripe</em>: the subscription should show the new price, and there should be no
+         new invoice from today.</p>
+      <div class="table-box">
+      <table>
+        <thead><tr><th>Customer</th><th>Result</th><th>Qty</th><th></th></tr></thead>
+        <tbody>
+        {% for b in batch_rows %}
+          <tr><td>{{ who(b) }}</td>
+              <td><span class="outcome outcome-{{ b.result }}">{{ b.result|outcome }}</span>{% if b.detail %}<br><span class="muted">{{ b.detail }}</span>{% endif %}</td>
+              <td>{{ b.quantity if b.quantity is not none else "—" }}</td>
+              <td>{{ stripe_link(b.subscription_id, live) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% if batch_rows|selectattr("result", "equalto", "failed")|list %}
+      <p class="notice notice-error">Some of the test batch failed. Read the reason next to each one. Fix the cause
+         (for example a missing key permission), then run another test batch: the ones that failed are tried again.</p>
+      {% endif %}
+    </section>
+    {% if landing == "batch" and can_run %}
+    <form method="get" action="{{ base }}" id="continue" class="confirm-box">
+      <input type="hidden" name="step" value="rest">
+      <label class="check"><input type="checkbox" name="checked" value="yes" required{% if checked %} checked{% endif %}>
+        I've checked the test batch customers in Stripe and they look right.</label>
+    </form>
+    <details class="another-batch">
+      <summary>Move another test batch first</summary>
+      {% set form_kind = "batch" %}{% include "_run_form.html" %}
+    </details>
+    {% endif %}
+    {% elif can_run and not busy and not batch_rows %}
+    <div class="step-head"><h1>Move a test batch</h1></div>
+    {{ job_card() }}
+    <section class="block run" id="run">
+      <p>Move a few customers first, then check them in Stripe before moving everyone else.</p>
+      <p>Nobody is charged today. Each customer keeps paying their current price until their next renewal date, then pays the new price.</p>
+      {% set form_kind = "batch" %}{% include "_run_form.html" %}
+    </section>
+    {% elif busy and landing == "batch" %}
+    <div class="step-head"><h1>Moving the test batch…</h1></div>
+    {{ job_card() }}
+    {% endif %}
+
+    <div class="step-foot">
+      <a href="{{ base }}?step=preview">← Preview</a>
+      {% if landing == "batch" and can_run and batch_rows %}
+      <button class="button" type="submit" form="continue">Continue: move the other {{ pending }} →</button>
+      {% else %}{{ back_to_landing() }}{% endif %}
+    </div>
+
+{# ------------------------------------------------------------------ 4. the rest #}
+{% elif step == "rest" %}
+    {% if busy and landing == "rest" %}
+    <div class="step-head"><h1>Moving customers…</h1></div>
+    {{ job_card() }}
+    <ul class="muted">
+      <li>You can close this tab: the move keeps going. Open the app again to see it.</li>
+      <li>Keep the Mac on and the lid open until it finishes.</li>
+      <li><em>Stop</em> pauses after the current customer. Nobody is moved twice.</li>
+    </ul>
+    {% elif can_run and landing in ("batch", "rest") %}
+    <div class="step-head"><h1>{% if only_batches %}Move the rest{% else %}Resume{% endif %}</h1></div>
+    {{ job_card() }}
+    {% include "_run_card.html" %}
+    {% elif landing == "report" %}
+    <div class="step-head"><h1>Move the rest</h1></div>
+    <p>{% if pending %}The run finished. {{ pending }} customer{{ "s" if pending != 1 }} from the preview {{ "was" if pending == 1 else "were" }} not moved: the report says why, and you can try again from there.
+       {% else %}The run finished: everyone in the plan has been moved.{% endif %}</p>
+    {% endif %}
+    <div class="step-foot">
+      <a href="{{ base }}?step=batch">← Test batch</a>
+      {{ back_to_landing() }}
+    </div>
+
+{# ------------------------------------------------------------------ 5. report #}
+{% elif step == "report" %}
+    <div class="step-head"><h1>Report</h1></div>
+    {{ job_card() }}
+    {% if report and not busy %}
+    {% set r = report.counts %}
+    <section class="block" id="report">
+      <p class="lead"><strong>{{ r.migrated }}</strong> of {{ r.planned }} customer{{ "s" if r.planned != 1 }} in the plan {{ "is" if r.migrated == 1 else "are" }} now on the new price.</p>
+      <ul>
+        {% if r.not_migrated %}<li><strong>{{ r.not_migrated }}</strong> {{ "is" if r.not_migrated == 1 else "are" }} not on the new price (listed below).</li>{% endif %}
+        {% if r.ended_since_preview %}<li>{{ r.ended_since_preview }} subscription{{ "s" if r.ended_since_preview != 1 }} ended since the preview.</li>{% endif %}
+        {% if r.errors %}<li>{{ r.errors }} couldn't be checked (listed below). Try Check again.</li>{% endif %}
+        <li>{{ r.needs_review_from_preview }} {{ "was" if r.needs_review_from_preview == 1 else "were" }} left for your review in the preview.</li>
+        <li>{{ r.still_on_current_price }} subscription{{ "s" if r.still_on_current_price != 1 }} in the chosen statuses {{ "is" if r.still_on_current_price == 1 else "are" }} still on the current price{% if r.still_on_current_price %} (normally the ones left for review){% endif %}.</li>
+        <li>In total, Stripe now shows {{ r.total_on_new_price }} subscription{{ "s" if r.total_on_new_price != 1 }} on the new price (canceled ones not counted).</li>
+      </ul>
+      <p class="muted">Checked in Stripe {{ report.generated_at[:16]|replace("T", " ") }} UTC.</p>
+      {% if not_moved %}
+      <h3>Not on the new price</h3>
+      <div class="table-box">
+      <table>
+        <thead><tr><th>Customer</th><th>What we found</th><th>During the run</th><th></th></tr></thead>
+        <tbody>
+        {% for o in not_moved %}
+          <tr><td>{{ who(o) }}</td><td>{{ o.result|verified }}{% if o.detail %}<br><span class="muted">{{ o.detail }}</span>{% endif %}</td>
+              <td>{{ o.outcome|outcome }}{% if o.outcome_detail %}<br><span class="muted">{{ o.outcome_detail }}</span>{% endif %}</td>
+              <td>{{ stripe_link(o.subscription_id, live) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% endif %}
+      {% if report.still_on_current_price %}
+      <details>
+        <summary>Subscriptions still on the current price ({{ report.still_on_current_price|length }})</summary>
+        <div class="table-box">
+        <table>
+          <thead><tr><th>Customer</th><th>Status</th><th></th></tr></thead>
+          <tbody>{% for s in report.still_on_current_price %}<tr><td>{{ who(s) }}</td><td>{{ s.status|status }}</td><td>{{ stripe_link(s.subscription_id, live) }}</td></tr>{% endfor %}</tbody>
+        </table>
+        </div>
+      </details>
+      {% endif %}
+      <div class="actions">
+        <form method="post" action="{{ base }}/verify">
+          <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+          <button class="button button-secondary" type="submit">Check again</button>
+        </form>
+        <a class="button button-secondary" href="{{ base }}/report.csv" download>Download report (CSV)</a>
+      </div>
+    </section>
+    {% elif m.state == "finished" and not busy %}{# the automatic check after a run didn't complete #}
+    <section class="block">
+      <h2>Check the results</h2>
+      <p>Look up every customer in the plan in Stripe and report who is on the new price. Nothing changes in Stripe.</p>
+      <form method="post" action="{{ base }}/verify">
+        <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+        <button class="button button-secondary" type="submit">Check now</button>
+      </form>
+    </section>
+    {% endif %}
+    {% if can_run %}{% include "_run_card.html" %}{% endif %}
+    {% if m.preview_counts and not busy %}
+    {% set plan_label = "Customers in the plan" %}
+    {% include "_lists.html" %}
+    {% endif %}
+
+{# ------------------------------------------------------------------ activity #}
+{% elif step == "activity" %}
+    <div class="step-head"><h1>Activity log</h1></div>
+    <section class="block" id="runs">
+      <div class="table-box">
+      <table>
+        <thead><tr><th>Started (UTC)</th><th>What</th><th>Moved</th><th>Skipped</th><th>Review</th><th>Failed</th><th>Ended</th></tr></thead>
+        <tbody>
+        {% for run in runs %}
+          {% set e = run.end or {} %}
+          <tr>
+            <td>{{ run.started_at[:16]|replace("T", " ") }}</td>
+            <td>{% if run.limit %}Test batch of {{ run.rows }}{% else %}{{ run.rows }} customer{{ "s" if run.rows != 1 }}{% endif %}</td>
+            <td>{{ e.updated if e.updated is defined else "—" }}</td>
+            <td>{{ e.skipped if e.skipped is defined else "—" }}</td>
+            <td>{{ e.review if e.review is defined else "—" }}</td>
+            <td>{{ e.failed if e.failed is defined else "—" }}</td>
+            <td>{% if not run.end %}{{ "Running" if busy else "—" }}{% elif e.interrupted %}The app stopped unexpectedly{% elif e.error %}Didn't finish: {{ e.error }}{% elif e.stopped %}Stopped by you{% else %}Finished{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </section>
+    <div class="step-foot"><span></span><a class="button" href="{{ base }}">Go to {{ step_titles[landing] }} →</a></div>
+{% endif %}
+  </div>
+</div>
+{% endblock %}

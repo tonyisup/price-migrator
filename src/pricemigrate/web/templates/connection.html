@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ conn.label }} — Price Migrator{% endblock %}
+{% block content %}
+<section class="card">
+  {% if connected %}<p class="notice notice-ok" role="status">Key checked and saved in the Keychain.</p>{% endif %}
+  <h1>{{ conn.label }}
+    {% if conn.livemode %}<span class="tag tag-live">Live</span>{% else %}<span class="tag tag-test">Practice</span>{% endif %}</h1>
+  <dl class="facts">
+    <dt>Stripe account</dt><dd>{{ conn.account_name or "Name not available (the key can't read it)" }}</dd>
+    {% if conn.stripe_account_id %}<dt>Account ID</dt><dd><code>{{ conn.stripe_account_id }}</code></dd>{% endif %}
+    <dt>Connected</dt><dd>{{ conn.created_at[:10] }}</dd>
+  </dl>
+  <p><a class="button" href="/connections/{{ conn.id }}/new">Start a price change</a></p>
+</section>
+
+<section class="card">
+  <h2>Replace key</h2>
+  <p>Use this if you rolled or deleted the key in Stripe. The new key must be for the same account and mode.</p>
+  {% if key_error %}<p class="notice notice-error" role="alert">{{ key_error }}</p>{% endif %}
+  <form method="post" action="/connections/{{ conn.id }}/key" class="stack">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <label for="api_key">New restricted key</label>
+    <input id="api_key" name="api_key" type="password" required autocomplete="off" autocapitalize="off"
+           spellcheck="false" placeholder="{{ 'rk_live_…' if conn.livemode else 'rk_test_…' }}">
+    <p><button class="button button-secondary" type="submit">Check and replace</button></p>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Remove</h2>
+  {% if in_use %}
+  <p>This account has price changes in the history, so it is kept. You can replace its key above.</p>
+  {% else %}
+  <p>Removes this account from Price Migrator and deletes its key from the Keychain. Nothing in Stripe changes.
+     (The key itself stays valid in Stripe until you delete it there.)</p>
+  <form method="post" action="/connections/{{ conn.id }}/remove">
+    <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+    <button class="button button-danger" type="submit">Remove this account</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

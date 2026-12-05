@@ -1,0 +1,7 @@
+{% if mode == "live" %}
+<div class="banner banner-live" role="status"><strong>LIVE</strong> — real customers. Changes here affect real subscriptions.</div>
+{% elif mode == "test" %}
+<div class="banner banner-test" role="status"><strong>Practice mode</strong> — no real customers.</div>
+{% else %}
+<div class="banner banner-none" role="status">No Stripe account selected.</div>
+{% endif %}

@@ -1,0 +1,40 @@
+{% from "_macros.html" import swap, sort_link, pager, who, stripe_link, hidden_except %}
+{% set t = review_table %}
+<div id="review-table">
+  {% if t.total %}
+  <form method="get" action="/migrations/{{ m.id }}" class="filters" hx-get="/migrations/{{ m.id }}"
+        hx-trigger="input delay:300ms, change, submit" {{ swap("review-table") }}>
+    {{ hidden_except(request.query_params, ["rq", "reason", "rpage"]) }}
+    <input id="review-q" class="search" type="search" name="rq" value="{{ t.q }}" placeholder="Search name, email or ID" aria-label="Search customers to review">
+    <select name="reason" aria-label="Reason">
+      <option value="">Every reason</option>
+      {% for code, info in reasons|dictsort %}<option value="{{ code }}"{% if code == reason %} selected{% endif %}>{{ info[0]|truncate(70) }} ({{ info[1] }})</option>{% endfor %}
+    </select>
+    <p class="muted count">{% if t.filtered != t.total %}Showing {{ t.filtered }} of {{ t.total }}.{% else %}{{ t.total }} subscription{{ "s" if t.total != 1 }}.{% endif %}</p>
+  </form>
+  {% endif %}
+  {% if t.rows %}
+  <div class="table-box">
+  <table>
+    <thead><tr>
+      <th>{{ sort_link("Customer", "customer", t, url, "rsort", "rdir", "rpage", "review-table") }}</th>
+      <th>{{ sort_link("Status", "status", t, url, "rsort", "rdir", "rpage", "review-table") }}</th>
+      <th>{{ sort_link("Why it wasn't included", "reason", t, url, "rsort", "rdir", "rpage", "review-table") }}</th>
+      <th></th>
+    </tr></thead>
+    <tbody>
+    {% for r in t.rows %}
+      <tr>
+        <td>{{ who(r) }}</td>
+        <td>{{ r.status|status }}</td>
+        <td>{{ r.reason_text }}</td>{# the technical detail is in the CSV #}
+        <td>{{ stripe_link(r.subscription_id, live) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {{ pager(t, url, "rpage", "review-table") }}
+  {% elif t.total %}<p>No subscriptions match.</p>
+  {% else %}<p>None. Every subscription found on the current price can be moved safely.</p>{% endif %}
+</div>

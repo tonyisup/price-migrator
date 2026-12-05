@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Choose prices — Price Migrator{% endblock %}
+{% block scripts %}<script src="/static/picker.js" defer></script>{% endblock %}
+{% macro price_row(p, kind, checked) %}
+  <label class="price-row" data-search="{{ p.search }}">
+    <input type="{{ 'checkbox' if kind == 'current' else 'radio' }}" name="{{ kind }}" value="{{ p.id }}"{% if checked %} checked{% endif %}>
+    <span>
+      <strong>{{ p.label }}</strong>{% if p.nickname %} — {{ p.nickname }}{% endif %}
+      {% if not p.active %}<span class="tag">Archived</span>{% endif %}
+      <br><span class="muted"><code>{{ p.id }}</code> · {{ p.tax_behavior|tax }}{% if p.usage_type == "metered" %} · metered{% endif %}</span>
+    </span>
+  </label>
+{% endmacro %}
+{% block content %}
+{% from "_macros.html" import rail_steps %}
+<form method="post" action="/connections/{{ conn.id }}/migrations" class="wizard"
+      hx-get="/connections/{{ conn.id }}/check" hx-params="not {{ csrf_field }}" hx-trigger="change delay:200ms" hx-target="#choice" hx-swap="outerHTML">
+  <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+  <aside class="rail" aria-label="Steps">
+    <div class="rail-summary">
+      <span class="muted">New price change ·</span>
+      <a href="/connections/{{ conn.id }}">{{ conn.label }}</a>
+      {% if conn.livemode %}<span class="tag tag-live">Live</span>{% else %}<span class="tag tag-test">Practice</span>{% endif %}
+    </div>
+    {{ rail_steps(steps) }}
+  </aside>
+
+  <div class="step-main">
+    <div class="step-head"><h1>Choose prices — {{ conn.label }}</h1></div>
+    {% if not current_groups %}
+    <p class="notice">This Stripe account has no subscription prices yet. Create the new price in the Stripe
+       Dashboard, then reload this page.</p>
+    {% else %}
+    <div class="picker-cols">
+      <section>
+        <h2>1. Which price are customers on now?</h2>
+        <p class="muted">Tick one or more. Archived prices are listed too, since customers often stay on a price after it is archived.</p>
+        <input class="search" type="search" placeholder="Search by product, amount or ID" data-filter="current-list" aria-label="Search current prices">
+        <div id="current-list" class="price-list">
+        {% for g in current_groups %}
+          <fieldset class="price-group">
+            <legend>{{ g.name }}{% if g.active is false %} <span class="tag">Archived product</span>{% endif %}</legend>
+            {% for p in g.prices %}{{ price_row(p, "current", p.id in selected_current) }}{% endfor %}
+          </fieldset>
+        {% endfor %}
+        </div>
+      </section>
+
+      <section>
+        <h2>2. What should they move to?</h2>
+        <p class="muted">Pick one active price. If the new price doesn't exist yet, create it in the Stripe Dashboard and reload this page.</p>
+        <input class="search" type="search" placeholder="Search by product, amount or ID" data-filter="new-list" aria-label="Search new prices">
+        <div id="new-list" class="price-list">
+        {% for g in new_groups %}
+          <fieldset class="price-group">
+            <legend>{{ g.name }}</legend>
+            {% for p in g.prices %}{{ price_row(p, "new", p.id == selected_new) }}{% endfor %}
+          </fieldset>
+        {% else %}
+          <p class="notice">No active subscription prices found.</p>
+        {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <div class="step-foot step-foot-choice">
+      {% include "_choice.html" %}
+    </div>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}
