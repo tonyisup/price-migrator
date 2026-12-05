@@ -70,11 +70,15 @@ def table(rows: list[dict], sorts: dict, sort: str, desc: bool, q: str, page: in
             "page": page, "pages": pages, "sort": sort, "desc": desc, "q": q}
 
 
-def landing_step(state: str, runs: list[dict]) -> str:
+def landing_step(state: str, runs: list[dict], job=None) -> str:
     """The step a migration opens on: the one with the next thing to do (or to read)."""
     if state in ("finished", "verified"):
         return "report"
     if state == "running":
+        # Ask the running job: its run_start event is only written after a Stripe call, so right
+        # after Move is clicked the last recorded run is still the previous one.
+        if job and job.kind == "run" and job.running:
+            return "batch" if job.limit else "rest"
         return "batch" if runs and runs[-1].get("limit") else "rest"
     if state == "stopped":
         return "batch" if all(r.get("limit") for r in runs) else "rest"
@@ -197,7 +201,7 @@ def add_migration_routes(app: FastAPI, store: Store, jobs: Jobs, render) -> None
             not_moved = [{**by_sid.get(o["subscription_id"], {}), **o} for o in report.get("outcomes", [])
                          if o["result"] != "migrated"]
         only_batches = bool(runs) and all(r.get("limit") for r in runs)
-        landing = landing_step(m["state"], runs)
+        landing = landing_step(m["state"], runs, job)
         steps = rail_steps(m, runs, landing, "", len(pending), job, report if landing == "report" else None)
         opens = {s["key"] for s in steps if s["open"]}
         wanted = step or p.get("step", "")

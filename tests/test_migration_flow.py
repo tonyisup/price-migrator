@@ -378,6 +378,27 @@ def test_resubmit_while_running_shows_progress(app, client, store, fake):
     assert len(fake.modified_ids()) == 1
 
 
+def test_page_right_after_move_shows_the_run_it_started(app, client, store, fake):
+    # The run's start is recorded only after a Stripe call (the new price is checked again), so
+    # the page shown right after Move must ask the job which kind of run it is, not the records.
+    import threading
+    for n in range(4):
+        fake.sub(f"sub_{n}", "price_old")
+    mid = previewed(app, store, fake)
+    run(client, app, mid, kind="batch", batch_size="1")
+    gate = threading.Event()
+    fake.hook = lambda endpoint, *a: endpoint == "price" and gate.wait(5)
+    run(client, app, mid, wait=False, kind="rest", checked="yes")
+    try:
+        assert len(store.runs(mid)) == 1  # the new run isn't recorded yet
+        html = page(client, mid)
+        assert "Moving customers…" in html and "Moving the test batch" not in html
+    finally:
+        gate.set()
+        app.state.jobs.wait(5)
+    assert len(fake.modified_ids()) == 4
+
+
 def test_table_controls_swap_only_their_table(app, client, store, fake):
     fake.sub("sub_1", "price_old")
     fake.sub("sub_2", "price_old", schedule="s")

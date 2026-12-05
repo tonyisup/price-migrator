@@ -18,8 +18,9 @@ uv run python sandbox/seed.py --key-file ~/seed-key seed
 
 It refuses to run twice (run `cleanup` first). It prints what it created and anything it could
 not (for example automatic tax if Stripe Tax can't be enabled in that sandbox). The scenario is
-in the script's docstring: ~250 subscriptions that move (every sixth with quantity 2–4), plus one
-per review rule. Then, right before step 3:
+in the script's docstring: 250 subscriptions that move (every sixth with quantity 2–4), plus one
+per review rule. `seed --plain 2500` makes a bigger account (about 20 minutes to create). Then,
+right before step 3:
 
 ```sh
 uv run python sandbox/seed.py --key-file ~/seed-key add-trial-endings
@@ -41,6 +42,21 @@ Things learned in the first run (2026-12-04):
   check it afterwards.
 - **`Referrer-Policy: no-referrer` breaks every form** in a real browser: browsers then send
   `Origin: null`, which the Origin check refuses. The app uses `same-origin` (with a test).
+
+Scale run (2026-12-05), `seed --plain 2500`: 2,516 subscriptions scanned, 2,505 moved (417 with
+quantity 2–4), 11 left for review, 0 failed, 0 new invoices or pending items.
+
+| Step | Time in a sandbox |
+| --- | --- |
+| Preview (read-only scan) | 21 s |
+| Test batch of 5 | 3 s |
+| Moving | about 113 customers a minute (about 9 minutes per thousand) |
+| Final check after the move | 4 min 10 s |
+
+Tables, search, sorting and the 750 KB CSV all answered in about 20 ms at this size. Stop
+paused cleanly after 888; quitting and reopening the app, then Resume, finished the rest with
+nobody moved twice. Fixed in this run: right after Move the page said "Moving the test batch…"
+for a full move (the run is recorded only after a Stripe call; the page now asks the running job).
 
 ## 2. Run the app on a scratch data folder
 

@@ -101,7 +101,7 @@ class FakeStripe:
     # ---- fake endpoints
 
     def price_retrieve(self, pid, expand=None, **opts):
-        self._record(opts, resource="prices")
+        self._record(opts, "price", pid, resource="prices")
         if pid not in self.prices:
             raise stripe.InvalidRequestError(f"No such price: '{pid}'", param="price", http_status=404)
         p = self.prices[pid]

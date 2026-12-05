@@ -1,6 +1,6 @@
 """Fill a Stripe *sandbox* for the acceptance run (SPEC §11, test 6). Never use a live key.
 
-    uv run python sandbox/seed.py --key-file F seed        create the scenario (refuses if one exists)
+    uv run python sandbox/seed.py --key-file F seed [--plain N]  create the scenario (refuses if one exists)
     uv run python sandbox/seed.py --key-file F snapshot S  record each seed subscription's latest invoice
     uv run python sandbox/seed.py --key-file F check S     after the run: did the migration create invoices?
     uv run python sandbox/seed.py --key-file F status      the seed subscriptions and their prices now
@@ -10,7 +10,7 @@ The key is read from a file (never an argument, never printed). Everything creat
 metadata pm_seed=<tag>, so cleanup only touches what this script made.
 
 The scenario, for the migration "Pro plan $10/$12 per month -> Pro plan 2027 $15 per month":
-  ~250 plain subscriptions (moved), cancel-at-period-end, multi-item (only the Pro item moves),
+  250 plain subscriptions by default (moved; --plain N for a bigger account), cancel-at-period-end, multi-item (only the Pro item moves),
   and one subscription per review rule: trialing, past_due (test clock), paused (test clock),
   both prices, two current prices (ambiguous), schedule, pending update, discount + different
   product, automatic tax + new price without tax setting. Plus a canceled one and one already on the
@@ -29,7 +29,7 @@ from pathlib import Path
 import stripe
 
 API_VERSION = "2026-11-18.endive"
-PLAIN = 250
+PLAIN = 250  # default number of plain subscriptions; seed --plain N changes it
 OPTS: dict = {}
 
 
@@ -126,7 +126,7 @@ class Seeder:
     # -- customers and subscriptions
 
     def customer(self, n: int, name: str | None, card: bool = True, **kw) -> str:
-        params = dict(email=f"pm-seed-{self.tag}-{n:03}@example.com", metadata=self.meta, **kw)
+        params = dict(email=f"pm-seed-{self.tag}-{n:04}@example.com", metadata=self.meta, **kw)
         if name:
             params["name"] = name
         if card:
@@ -138,7 +138,7 @@ class Seeder:
         self.note(scenario, s.id)
         return s.id
 
-    def plain(self) -> None:
+    def plain(self, count: int) -> None:
         first = ["Ava", "Ben", "Chloe", "Dan", "Ella", "Finn", "Grace", "Hugo", "Isla", "Jack", "Kara", "Leo",
                  "Maya", "Noah", "Olive", "Pete", "Quinn", "Rosa", "Sam", "Tara", "Uma", "Vic", "Will", "Zoe"]
         last = ["Adams", "Brook", "Chen", "Diaz", "Evans", "Fox", "Gray", "Hill", "Ito", "Jones", "Khan", "Lopez"]
@@ -147,11 +147,11 @@ class Seeder:
             name = None if n % 25 == 7 else f"{first[n % len(first)]} {last[(n * 7) % len(last)]}"
             price = self.cur_b if n % 10 == 3 else self.cur_a
             qty = 1 if n % 6 else (2 + n % 3)
-            c = self.customer(n, name)
+            c = self.customer(1000 + n, name)  # 1000+: clear of the special cases (501-961)
             self.sub("plain (moves)", c, [{"price": price, "quantity": qty}])
 
         with ThreadPoolExecutor(6) as pool:
-            list(pool.map(one, range(PLAIN)))
+            list(pool.map(one, range(count)))
 
     def specials(self) -> None:
         n = 500
@@ -263,7 +263,8 @@ def cmd_seed(args) -> None:
     print("  special cases created", flush=True)
     s.clocks()
     print("  test-clock cases created", flush=True)
-    s.plain()
+    print(f"  creating {args.plain} plain subscriptions…", flush=True)
+    s.plain(args.plain)
     print(f"Done in {time.monotonic() - t0:.0f}s.")
     for scenario, ids in s.made.items():
         print(f"  {len(ids):4}  {scenario}")
@@ -367,7 +368,8 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--key-file", required=True, help="file holding a sandbox key (sk_test_ or rk_test_)")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("seed")
+    sub.add_parser("seed").add_argument("--plain", type=int, default=PLAIN, metavar="N",
+                                        help=f"plain subscriptions that move (default {PLAIN})")
     sub.add_parser("add-auto-tax")
     sub.add_parser("add-trial-endings")
     for name in ("snapshot", "check"):
