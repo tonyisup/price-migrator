@@ -17,6 +17,7 @@ from ..core.formatting import format_amount, format_price, status_label
 from ..core.rules import Abort, tax_label
 from ..core.stripe_io import explain_error, redact
 from ..jobs import JobBusy, Jobs
+from ..secrets import STORE_NAME
 from ..store import StateError, Store
 from .exports import OUTCOME_LABELS, VERIFY_LABELS, dashboard_url
 from .migration_routes import add_migration_routes
@@ -38,7 +39,7 @@ STATE_LABELS = {
 
 
 def create_app(store: Store, jobs: Jobs, security: Security, keys=None) -> FastAPI:
-    """`keys` stores API keys (default: the macOS Keychain via pricemigrate.secrets)."""
+    """`keys` stores API keys (default: the OS credential store via pricemigrate.secrets)."""
     if keys is None:
         from .. import secrets as keys
     app = FastAPI(dependencies=[Depends(csrf_protect)], docs_url=None, redoc_url=None, openapi_url=None)
@@ -48,6 +49,7 @@ def create_app(store: Store, jobs: Jobs, security: Security, keys=None) -> FastA
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 
     templates = Jinja2Templates(directory=HERE / "templates")
+    templates.env.globals["credential_store"] = STORE_NAME
     templates.env.filters.update(money=lambda v, cur: format_amount(v, cur), price=format_price,
                                  status=status_label, state=lambda s: STATE_LABELS.get(s, s),
                                  outcome=lambda o: OUTCOME_LABELS.get(o, o), verified=lambda v: VERIFY_LABELS.get(v, v),

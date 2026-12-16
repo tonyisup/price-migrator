@@ -77,7 +77,8 @@ def test_serve_is_found_by_the_launcher_and_stops_cleanly(data):
     t, ready = start_server_thread()
     info = launcher.find_running()
     assert info and info["port"] == ready["security"].port and info["token"] == ready["security"].token
-    assert oct((data / "server.json").stat().st_mode & 0o777) == "0o600"
+    if os.name != "nt":
+        assert oct((data / "server.json").stat().st_mode & 0o777) == "0o600"
     assert launcher.probe(dict(info, token="wrong")) is False
     with pytest.raises(server.AlreadyRunning):
         server.serve(keep_awake=Recorder())
@@ -121,12 +122,14 @@ def test_jobs_report_busy_and_survive_a_broken_callback(tmp_path, fake):
     fake.sub("sub_1", "price_old")
     store = Store(tmp_path / "pm.db")
     seen = []
-    jobs = Jobs(store, lambda conn: keychain_free_io(), on_busy=seen.append)
+    jobs = Jobs(store, lambda conn: keychain_free_io(),
+                on_busy=lambda busy: seen.append((busy, threading.get_ident())))
     cid = store.add_connection("x", False)
     mid = store.create_migration(cid, {"id": "price_new"}, [{"id": "price_old"}], ["active"])
     jobs.start_preview(mid)
     jobs.wait(5)
-    assert seen == [True, False]
+    assert [busy for busy, _ in seen] == [True, False]
+    assert seen[0][1] == seen[1][1] != threading.get_ident()
 
     def broken(busy):
         raise RuntimeError("caffeinate went away")
@@ -303,8 +306,12 @@ def test_background_command_is_isolated_and_detached(data, monkeypatch):
     monkeypatch.setattr(launcher.subprocess, "Popen", fake_popen)
     launcher.start_background()
     assert seen["cmd"] == [sys.executable, "-I", "-m", "pricemigrate.server", "--background"]
-    assert seen["start_new_session"] and seen["stdin"] == subprocess.DEVNULL
-    assert oct((data / "server.log").stat().st_mode & 0o777) == "0o600"
+    assert seen["stdin"] == subprocess.DEVNULL
+    if os.name == "nt":
+        assert seen["creationflags"] == subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        assert seen["start_new_session"]
+        assert oct((data / "server.log").stat().st_mode & 0o777) == "0o600"
 
 
 def test_quit_and_status_when_not_running(capsys):
@@ -351,6 +358,7 @@ def test_build_shortcut_for_real(tmp_path):
     assert launcher.build_shortcut(foreign, force=True).exists()
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Dock is macOS only")
 def test_install_shortcut_dock_choice(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "build_shortcut", lambda dest, force=False: tmp_path / "Price Migrator.app")
     monkeypatch.setattr(launcher, "in_dock", lambda app: False)
@@ -378,6 +386,7 @@ def test_update_refuses_while_running(monkeypatch):
         launcher.cmd_update(SimpleNamespace(source=None), run=lambda cmd: pytest.fail("ran"))
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows updates run outside the tool")
 def test_update_runs_uv(monkeypatch, capsys):
     monkeypatch.setattr(launcher, "find_uv", lambda: "/bin/uv")
     ran = []
@@ -393,3 +402,86 @@ def test_shortcut_uses_the_command_it_was_run_as(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher.shutil, "which", lambda name: None)  # not on PATH yet
     assert launcher.launcher_command(str(shim)) == [str(shim), "open"]
     assert launcher.launcher_command("/nowhere/python") == [sys.executable, "-m", "pricemigrate", "open"]
+
+
+def test_cli_quit_uses_authenticated_shutdown(data, monkeypatch):
+    t, ready = start_server_thread()
+    try:
+        monkeypatch.setattr(os, "kill", lambda *args: pytest.fail("must never signal a PID"))
+        assert launcher.main(["status"]) == 0
+        assert launcher.main(["quit"]) == 0
+        assert not (data / "server.json").exists()
+    finally:
+        ready["stop"]()
+        t.join(10)
+    assert not t.is_alive()
+
+
+def test_redirector_pid_does_not_have_to_match_server(monkeypatch):
+    replies = iter([None, {"pid": 123}])
+    monkeypatch.setattr(launcher, "find_running", lambda: next(replies))
+    assert launcher.ensure_running(spawn=lambda: SimpleNamespace(pid=456)) == {"pid": 123}
+
+
+def test_windows_sleep_request_and_release(monkeypatch):
+    from pricemigrate import windows
+    seen = []
+
+    def record(flags):
+        seen.append(flags.value)
+        return 1
+
+    kernel = SimpleNamespace(SetThreadExecutionState=record)
+    monkeypatch.setattr(windows.ctypes, "windll", SimpleNamespace(kernel32=kernel), raising=False)
+    windows.keep_awake(True)
+    windows.keep_awake(False)
+    assert seen == [0x80000001, 0x80000000]
+
+
+def test_windows_shortcut_keeps_paths_out_of_script(tmp_path, monkeypatch):
+    from pricemigrate import windows
+    folder = tmp_path / "A & B's $home"
+    pythonw = tmp_path / "pythonw.exe"
+    pythonw.touch()
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "python.exe"))
+    monkeypatch.setenv("SystemRoot", str(tmp_path))
+
+    def run(cmd, **kwargs):
+        assert str(folder) not in cmd[-1]
+        assert kwargs["env"]["PM_DEST"] == str(folder)
+        assert kwargs["env"]["PM_PYTHON"] == str(pythonw)
+        assert kwargs["env"]["PM_FORCE"] == "0"
+        return SimpleNamespace(returncode=0, stdout=str(folder / "Price Migrator.lnk"))
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert windows.install_shortcut(folder, False) == folder / "Price Migrator.lnk"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires Windows Shell")
+def test_real_windows_shortcut(tmp_path):
+    dest = tmp_path / "A & B's folder"
+    args = ["install-shortcut", "--dest", str(dest)]
+    assert launcher.main(args) == 0
+    assert (dest / "Price Migrator.lnk").is_file()
+    assert launcher.main(args) == 0
+
+
+@pytest.mark.skipif(os.name != "nt", reason="requires Windows Credential Manager")
+def test_windows_credentials_are_local_and_independent(monkeypatch):
+    import uuid
+    from pricemigrate import windows
+    monkeypatch.setattr(keychain, "SERVICE", f"PriceMigrate-test-{uuid.uuid4()}")
+    try:
+        keychain.set_key("1", "first")
+        keychain.set_key("2", "second")
+        keychain.set_key("1", "replacement")
+        assert keychain.get_key("1") == "replacement"
+        assert keychain.get_key("2") == "second"
+        keychain.delete_key("1")
+        with pytest.raises(keychain.MissingKey):
+            keychain.get_key("1")
+    finally:
+        keychain.delete_key("1")
+        keychain.delete_key("2")
+    windows.keep_awake(True)
+    windows.keep_awake(False)

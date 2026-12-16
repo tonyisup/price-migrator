@@ -28,6 +28,7 @@ import uvicorn
 
 from . import secrets as keychain
 from .jobs import Jobs
+from .locking import acquire
 from .store import Store, data_dir, default_db_path
 from .web.app import create_app
 from .web.security import Security
@@ -46,12 +47,13 @@ def server_json_path() -> Path:
 
 
 def write_server_json(path: Path, security: Security) -> None:
-    """token, port and pid, readable only by the user (0600)."""
+    """Launcher credentials in the private user data directory."""
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump({"pid": os.getpid(), "port": security.port, "token": security.token}, f)
-    os.chmod(tmp, 0o600)
+        json.dump({"pid": os.getpid(), "port": security.port, "token": security.token, "csrf": security.csrf}, f)
+    if os.name != "nt":
+        os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
 
@@ -73,17 +75,10 @@ def bind_localhost(port: int = 0) -> socket.socket:
 
 def acquire_lock(directory: Path) -> int:
     """Hold an exclusive lock on <data dir>/server.lock for the server's lifetime."""
-    fd = os.open(directory / "server.lock", os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        import fcntl
-    except ImportError:  # not POSIX: no lock (Windows is not a target)
-        return fd
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        os.close(fd)
+        return acquire(directory / "server.lock")
+    except BlockingIOError:
         raise AlreadyRunning("Price Migrator is already running.") from None
-    return fd
 
 
 def idle_expired(last_activity: float, busy: bool, now: float, limit: float) -> bool:
@@ -91,16 +86,20 @@ def idle_expired(last_activity: float, busy: bool, now: float, limit: float) -> 
 
 
 class KeepAwake:
-    """While a job runs, `caffeinate -i -w <server pid>` keeps the Mac from idle-sleeping. With
-    -w, caffeinate also ends by itself if the server dies. Does nothing where caffeinate is missing."""
+    """Request idle sleep prevention for the lifetime of a job."""
 
     def __init__(self, pid: int | None = None, command: str | None = None):
+        self.windows = sys.platform == "win32" and command is None
         self.pid = pid or os.getpid()
         self.command = command if command is not None else shutil.which("caffeinate")
         self.proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
 
     def __call__(self, busy: bool) -> None:
+        if self.windows:
+            from .windows import keep_awake
+            keep_awake(busy)
+            return
         with self._lock:
             if busy and self.proc is None and self.command:
                 self.proc = subprocess.Popen([self.command, "-i", "-w", str(self.pid)],
@@ -161,7 +160,8 @@ def serve(db_path: Path | None = None, port: int = 0, on_ready: Callable | None 
             server.run(sockets=[sock])
         finally:
             jobs.shutdown(SHUTDOWN_WAIT)
-            awake(False)
+            if sys.platform != "win32":  # Windows releases sleep requests when the worker exits.
+                awake(False)
             remove_server_json(info)
     finally:
         store.close()

@@ -1,6 +1,7 @@
 """Test 3 (SPEC §11): store and jobs. Events committed per subscription, crash then resume with
 no subscription updated twice, one job at a time."""
 import collections
+import os
 import sqlite3
 import stat
 import threading
@@ -73,7 +74,8 @@ def raw(db_path):
 # ---------------------------------------------------------------------------- store
 
 def test_database_file_and_schema(store, db_path):
-    assert stat.S_IMODE(db_path.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(db_path.stat().st_mode) == 0o600
     assert store.schema_version == 1
     with raw(db_path) as c:
         assert c.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
@@ -318,4 +320,5 @@ def test_data_dir_is_private(tmp_path, monkeypatch):
     target = tmp_path / "PriceMigrate"
     monkeypatch.setattr(store_mod.platformdirs, "user_data_dir", lambda *a, **k: str(target))
     assert store_mod.default_db_path() == target / "pricemigrate.db"
-    assert stat.S_IMODE(target.stat().st_mode) == 0o700
+    if os.name != "nt":
+        assert stat.S_IMODE(target.stat().st_mode) == 0o700

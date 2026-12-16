@@ -8,7 +8,7 @@ A business owner who runs on Stripe Billing, and isn't technical, needs to move 
 subscriptions from one Stripe Price to another, e.g. a price increase, and wants to do it again in
 the future **without a developer**. A reviewed and tested Python script,
 `../scripts/bulk_price_update.py`, does that work but needs a terminal. This app puts the same
-logic behind a guided, hard-to-misuse page that runs on the user's own Mac and opens in their
+logic behind a guided, hard-to-misuse page that runs on the user's own computer and opens in their
 browser.
 
 **Why a local web app and not a native app:** it reuses the tested Python logic instead of
@@ -45,7 +45,7 @@ behaviour wins unless this spec says otherwise (§6 "differences").
 ## 3. Scope
 
 **v1**
-- Connect Stripe accounts with restricted API keys stored in the macOS Keychain; clearly separate
+- Connect Stripe accounts with restricted API keys stored in Windows Credential Manager or macOS Keychain; clearly separate
   **Practice (test mode)** and **Live** connections.
 - Pick the current price(s) and the new price from lists fetched from Stripe.
 - Preview (dry run): who will move, who needs review and why; CSV export.
@@ -74,7 +74,7 @@ Server-rendered pages. Every page has a persistent mode banner:
    is flagged with a **Resume** button.
 2. **Connect.** Paste a restricted key, with a short guide and a link to the Stripe Dashboard page
    for creating one listing the exact permissions (§8). The app validates the key with a cheap read
-   call, shows the Stripe account name if the key can read it, and stores the key in the Keychain.
+   call, shows the Stripe account name if the key can read it, and stores the key in the OS credential store.
 3. **Choose prices.** "Which price are customers on now?": a searchable list grouped by product,
    e.g. *Pro plan — $10.00 / month*; several allowed. "What should they move to?": pick one.
    Incompatible choices (different currency or interval, free → paid) are blocked here with an
@@ -115,7 +115,7 @@ web/
       executor.py      applies plan rows one by one, emits events, honours a stop flag
       verifier.py      verification + report
     store.py         SQLite (stdlib sqlite3, no ORM), schema in §7
-    secrets.py       Keychain via keyring
+    secrets.py       OS credentials via keyring
     jobs.py          one background worker thread; at most one job at a time
     web/
       app.py           FastAPI app, routes
@@ -198,7 +198,7 @@ checkbox; the confirmation is a typed count; migrations live in the database, no
 ## 7. Storage
 
 SQLite at `<data dir>/pricemigrate.db` (`platformdirs.user_data_dir("PriceMigrate")`, i.e.
-`~/Library/Application Support/PriceMigrate`), directory mode `0700`, WAL mode, foreign keys on.
+`~/Library/Application Support/PriceMigrate`), directory mode `0700` on macOS, or the user profile ACL under `%LOCALAPPDATA%\PriceMigrate` on Windows, WAL mode, foreign keys on.
 
 | Table | Columns (main) |
 |---|---|
@@ -249,12 +249,12 @@ malicious page could otherwise send a request that starts a migration. Required:
 - **State-changing requests are POST only**, need an `Origin` header matching the server, and a
   CSRF token in the form or htmx header.
 - No CORS headers. `Content-Security-Policy: default-src 'self'`. No third-party resources.
-- The token, port and PID go in `<data dir>/server.json` (mode `0600`) so the launcher can reopen
+- The launcher token, CSRF value, port and PID go in `<data dir>/server.json` (user profile ACL on Windows, mode `0600` on macOS) so the launcher can reopen
   a running instance.
-- The API key is read from the Keychain per job and never rendered into a page, logged, or stored
+- The API key is read from the OS credential store per job and never rendered into a page, logged, or stored
   in SQLite.
 
-## 10. Install, launch, quit (Mac)
+## 10. Install, launch, quit (Windows and Mac)
 
 Goal: no Apple Developer account, no Gatekeeper prompts, nothing for the user to configure.
 
@@ -275,8 +275,9 @@ Goal: no Apple Developer account, no Gatekeeper prompts, nothing for the user to
   cleanly first). The server also exits after 2 hours idle with no job running.
 - **Update:** `pricemigrate update` (or reinstall with `uv tool install --force`). The database
   schema carries a version number with forward migrations.
-- Windows/Linux are not targets, but avoid Mac-only code outside `launcher.py` and the `caffeinate`
-  call so they stay possible (keyring works on both).
+- On Windows, install with uv and create a per-user Start menu shortcut to pythonw.
+  Use Windows byte-range locks, request idle sleep prevention from the job thread, and
+  update with uv after quitting. Both platforms use the authenticated Quit route for CLI shutdown.
 
 ## 11. Testing
 
@@ -309,7 +310,7 @@ Each ends with `uv run pytest` green and one line in `CLAUDE.md` under Progress.
 1. **Core:** package skeleton, logic copied and refactored, tests 1, 2 and 5 green.
 2. **Store + jobs:** SQLite schema, worker, events, resume; test 3.
 3. **Web shell + security:** auth token, Host/Origin/CSRF, layout, mode banner; test 4.
-4. **Connect + choose prices:** Keychain storage, key validation, price picker with blocking checks.
+4. **Connect + choose prices:** OS credential storage, key validation, price picker with blocking checks.
 5. **Preview, run, report:** tables, test batch, typed confirmation, progress, stop, resume, verify, CSV.
 6. **Launcher + install:** `open`, `quit`, `install-shortcut`, caffeinate, idle exit, update; test 7.
 7. **Sandbox acceptance:** seed script, full pass (test 6), plain-language copy review, one-page
@@ -318,8 +319,8 @@ Each ends with `uv run pytest` green and one line in `CLAUDE.md` under Progress.
 
 ## 13. Security and data
 
-- API keys only in the Keychain (`keyring` service `PriceMigrate`, account = connection id).
-- The database holds customer IDs, names and emails: data dir `0700`, database file `0600`, no
+- API keys only in the OS credential store (`keyring` service `PriceMigrate`, account = connection id).
+- The database holds customer IDs, names and emails: private user profile on Windows, macOS data dir `0700` and database file `0600`, no
   copies anywhere else except exports the user downloads.
 - Never log keys or request bodies containing them; strip `Authorization` from any error output.
 
@@ -333,5 +334,5 @@ Each ends with `uv run pytest` green and one line in `CLAUDE.md` under Progress.
 - Create the new price in the app, or keep creating it in the Stripe Dashboard?
 - Should customers in a free trial move by default?
 - Emails in exports, or IDs and names only?
-- Windows and Linux: what replaces the Keychain, `caffeinate` and the launcher shortcut?
+- Linux: what replaces the OS credential store, `caffeinate` and the launcher shortcut?
 - Who updates the pinned Stripe API version when Stripe retires it, and how often?

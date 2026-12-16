@@ -1,9 +1,9 @@
 # Price Migrator
 
-A local web app for macOS that moves Stripe subscribers from one price to another, safely, for
+A local web app for Windows and macOS that moves Stripe subscribers from one price to another, safely, for
 example for a price increase. It is meant for people who run their business on Stripe Billing and
-want to change prices without a developer or a terminal. It runs on your own Mac and opens in
-your browser; nothing is hosted, and your Stripe key stays in your Mac's Keychain.
+want to change prices without a developer or a terminal. It runs on your computer and opens in
+your browser. Your Stripe key stays in Windows Credential Manager or the macOS Keychain.
 
 - **Nobody is charged on the day it runs.** Each change uses `proration_behavior=none`, so a
   customer keeps paying the current price until their next renewal, then pays the new one. The
@@ -24,8 +24,6 @@ your browser; nothing is hosted, and your Stripe key stays in your Mac's Keychai
 
 ## What it does not do (yet)
 
-- **macOS only.** It uses the Keychain, `caffeinate` and a small AppleScript launcher. Most of the
-  code is portable; see SPEC §10.
 - **One kind of change:** customers on one or more current prices move to one new price with the
   same currency, billing interval and usage type. No quantity, coupon or interval changes,
   nothing that charges now, no Subscription Schedules, no Stripe Connect platforms.
@@ -39,7 +37,7 @@ your browser; nothing is hosted, and your Stripe key stays in your Mac's Keychai
 | For | Read |
 | --- | --- |
 | Using the app, with screenshots | [docs/USER-GUIDE.md](docs/USER-GUIDE.md) |
-| Installing it on a Mac, updating, uninstalling | [docs/INSTALL.md](docs/INSTALL.md) |
+| Installing on Windows or macOS, updating, uninstalling | [docs/INSTALL.md](docs/INSTALL.md) |
 | Testing a release against a Stripe sandbox | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) |
 | Working on the code | [SPEC.md](SPEC.md), [CLAUDE.md](CLAUDE.md) |
 
@@ -64,7 +62,7 @@ the real one. Use a **restricted key** (`rk_test_…` for a sandbox).
 ## How it is built
 
 - **Stack:** Python with FastAPI and Jinja templates, plus [htmx](https://htmx.org) vendored in
-  `web/static/` (no Node, no CDN). Data is kept in SQLite, and the Stripe key in the macOS Keychain.
+  `web/static/` (no Node, no CDN). Data is kept in SQLite, and the Stripe key in the OS credential store.
 - **Code layout** (`src/pricemigrate/`):
   - `core/`: the migration logic (scan, rules, plan, apply, verify), independent of the web layer.
   - `store.py`, `jobs.py`: the database and the single background job runner.

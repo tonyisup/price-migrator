@@ -628,7 +628,7 @@ wheels = [
 
 [[package]]
 name = "pricemigrate"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -636,6 +636,7 @@ dependencies = [
     { name = "keyring" },
     { name = "platformdirs" },
     { name = "python-multipart" },
+    { name = "pywin32-ctypes", marker = "sys_platform == 'win32'" },
     { name = "stripe" },
     { name = "uvicorn" },
 ]
@@ -653,6 +654,7 @@ requires-dist = [
     { name = "keyring" },
     { name = "platformdirs" },
     { name = "python-multipart", specifier = ">=0.0.34" },
+    { name = "pywin32-ctypes", marker = "sys_platform == 'win32'", specifier = ">=0.2.3" },
     { name = "stripe", specifier = "==17.1.0" },
     { name = "uvicorn" },
 ]

@@ -147,7 +147,7 @@ def test_connect_refuses_duplicate_account(app, client, store):
 def test_connect_keychain_failure_saves_nothing(app, client, store, memory_keyring):
     memory_keyring.fail = True
     r = connect(client, app)
-    assert r.status_code == 500 and "Keychain" in r.text and store.list_connections() == []
+    assert r.status_code == 500 and keychain.STORE_NAME in r.text and store.list_connections() == []
 
 
 def test_connect_page_and_guide(client):
@@ -201,7 +201,7 @@ def test_missing_keychain_entry_is_explained(app, client, store, memory_keyring)
     connect(client, app)
     memory_keyring.items.clear()
     r = client.get("/connections/1/new")
-    assert r.status_code == 409 and "missing from the Keychain" in r.text
+    assert r.status_code == 409 and f"missing from {keychain.STORE_NAME}" in r.text
 
 
 def test_unknown_connection_is_404(client):

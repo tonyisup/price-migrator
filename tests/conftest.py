@@ -263,10 +263,12 @@ class MemoryKeyring(keyring.backend.KeyringBackend):
 
 
 @pytest.fixture
-def memory_keyring():
+def memory_keyring(monkeypatch):
     """An in-memory Keychain, so tests never touch the real macOS Keychain."""
+    from pricemigrate import secrets
     previous = keyring.get_keyring()
     kr = MemoryKeyring()
+    monkeypatch.setattr(secrets, "_backend", lambda: kr)
     keyring.set_keyring(kr)
     yield kr
     keyring.set_keyring(previous)

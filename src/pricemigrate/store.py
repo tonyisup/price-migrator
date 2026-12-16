@@ -124,7 +124,8 @@ def data_dir() -> Path:
     override = os.environ.get("PRICEMIGRATE_DATA_DIR")
     d = Path(override) if override else Path(platformdirs.user_data_dir(APP_NAME, appauthor=False))
     d.mkdir(parents=True, exist_ok=True)
-    os.chmod(d, 0o700)
+    if os.name != "nt":  # On Windows inherit the private LocalAppData directory ACL.
+        os.chmod(d, 0o700)
     return d
 
 
@@ -146,7 +147,8 @@ class Store:
         if not path.exists():
             # Create the file 0600 before SQLite opens it (it holds customer names and emails).
             os.close(os.open(path, os.O_CREAT | os.O_WRONLY, 0o600))
-        os.chmod(path, 0o600)
+        if os.name != "nt":
+            os.chmod(path, 0o600)
         self.path = path
         self._lock = threading.RLock()
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)

@@ -1,0 +1,38 @@
+name: Windows
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: uv run --locked pytest
+      - run: uv build --wheel
+      - name: Exercise the installed wheel
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PRICEMIGRATE_DATA_DIR = Join-Path $env:RUNNER_TEMP 'App data'
+          $env:UV_TOOL_BIN_DIR = Join-Path $env:RUNNER_TEMP 'Tool bin'
+          $app = Join-Path $env:UV_TOOL_BIN_DIR 'pricemigrate.exe'
+          uv tool install (Get-Item dist/*.whl).FullName
+          & $app install-shortcut --dest $env:RUNNER_TEMP
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $env:RUNNER_TEMP 'Price Migrator.lnk'))
+          if (!(Test-Path $link.TargetPath) -or $link.Arguments -ne '-I -m pricemigrate open') { throw 'Bad shortcut' }
+          try {
+            $start = Start-Process -FilePath $link.TargetPath -ArgumentList "$($link.Arguments) --no-browser" -PassThru
+            if (!$start.WaitForExit(45000) -or $start.ExitCode -ne 0) { throw 'Shortcut failed' }
+            $first = & $app status
+            if ($first[0] -notmatch 'is running') { throw 'Failed to start' }
+            & $app open --no-browser
+            if ((& $app status)[0] -ne $first[0]) { throw 'Server changed' }
+          } finally {
+            & $app quit
+          }
+          if (Test-Path "$env:PRICEMIGRATE_DATA_DIR/server.json") { throw 'Failed to quit' }

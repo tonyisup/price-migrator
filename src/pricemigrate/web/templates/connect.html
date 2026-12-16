@@ -3,8 +3,7 @@
 {% block content %}
 <section class="card">
   <h1>Connect a Stripe account</h1>
-  <p>Paste a <strong>restricted key</strong> from Stripe. It is checked with Stripe, then kept in your Mac's
-     Keychain. It is never shown again, and it isn't saved anywhere else.</p>
+  <p>Paste a <strong>restricted key</strong> from Stripe. It is checked with Stripe, then kept in {{ credential_store }}. It is never shown again, and it isn't saved anywhere else.</p>
   {% if error %}<p class="notice notice-error" role="alert">{{ error }}</p>{% endif %}
   <form method="post" action="/connect" class="stack">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">

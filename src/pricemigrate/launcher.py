@@ -4,10 +4,8 @@
     pricemigrate open                start the app in the background if needed, open it in the browser
     pricemigrate quit                stop the app (a run in progress stops after the current customer)
     pricemigrate status              is it running?
-    pricemigrate install-shortcut    build "Price Migrator.app" in ~/Applications (macOS)
+    pricemigrate install-shortcut    create a Start menu or Applications shortcut
     pricemigrate update [--from X]   update with uv (the app must not be running)
-
-Everything Mac-specific lives here (and the caffeinate call in server.py).
 """
 from __future__ import annotations
 
@@ -18,7 +16,6 @@ import json
 import os
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -27,6 +24,7 @@ from importlib import metadata
 from pathlib import Path
 from urllib.parse import quote
 
+from .locking import acquire
 from .store import data_dir
 
 APP_NAME = "Price Migrator"
@@ -48,19 +46,13 @@ def info_path() -> Path:
 def read_info() -> dict | None:
     try:
         info = json.loads(info_path().read_text())
-        return info if {"pid", "port", "token"} <= info.keys() else None
+        if (isinstance(info, dict) and isinstance(info.get("pid"), int)
+                and isinstance(info.get("port"), int) and 0 < info["port"] <= 65535
+                and isinstance(info.get("token"), str) and info["token"]):
+            return info
+        return None
     except (OSError, ValueError):
         return None
-
-
-def pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
 
 
 def probe(info: dict, timeout: float = 2.0) -> bool:
@@ -69,7 +61,7 @@ def probe(info: dict, timeout: float = 2.0) -> bool:
     try:
         conn.request("GET", f"/auth?token={quote(info['token'])}", headers={"Host": f"127.0.0.1:{info['port']}"})
         return conn.getresponse().status == 303
-    except OSError:
+    except (OSError, http.client.HTTPException):
         return False
     finally:
         conn.close()
@@ -77,7 +69,7 @@ def probe(info: dict, timeout: float = 2.0) -> bool:
 
 def find_running() -> dict | None:
     info = read_info()
-    if info and pid_alive(int(info["pid"])) and probe(info):
+    if info and probe(info):
         return info
     return None
 
@@ -89,13 +81,11 @@ def auth_url(info: dict) -> str:
 @contextlib.contextmanager
 def launch_lock():
     """Two clicks on the icon at once must not race to start two servers."""
-    fd = os.open(data_dir() / "launch.lock", os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        try:
-            import fcntl
-            fcntl.flock(fd, fcntl.LOCK_EX)
-        except ImportError:
-            pass
+        fd = acquire(data_dir() / "launch.lock", START_TIMEOUT)
+    except BlockingIOError:
+        raise LaunchError("Another launch is still starting. Try again in a moment.") from None
+    try:
         yield
     finally:
         os.close(fd)
@@ -107,15 +97,17 @@ def start_background() -> subprocess.Popen:
     """Start the server detached from this terminal (its own session), logging to server.log."""
     log_path = data_dir() / "server.log"
     fd = os.open(log_path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    options = ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
+               if sys.platform == "win32" else {"start_new_session": True})
     with os.fdopen(fd, "w") as log:
         return subprocess.Popen([sys.executable, "-I", "-m", "pricemigrate.server", "--background"],
                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                start_new_session=True, close_fds=True, cwd=str(data_dir()))
+                                close_fds=True, cwd=str(data_dir()), **options)
 
 
 def _log_tail(lines: int = 15) -> str:
     try:
-        return "\n".join((data_dir() / "server.log").read_text().splitlines()[-lines:])
+        return "\n".join((data_dir() / "server.log").read_text(errors="replace").splitlines()[-lines:])
     except OSError:
         return ""
 
@@ -126,14 +118,13 @@ def ensure_running(spawn=start_background, timeout: float = START_TIMEOUT) -> di
         info = find_running()
         if info:
             return info
-        stale = read_info()
-        if stale and not pid_alive(int(stale["pid"])):
-            info_path().unlink(missing_ok=True)
+        # Only the server holding server.lock may replace stale launch information.
         proc = spawn()
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             info = find_running()
-            if info and info["pid"] == proc.pid:
+            # A Windows venv redirector can have a different PID from its Python child.
+            if info:
                 return info
             if proc.poll() is not None:
                 info = find_running()  # lost a race with another instance: use that one
@@ -149,6 +140,8 @@ def cmd_open(args, browser=webbrowser.open, spawn=start_background) -> int:
     if args.no_browser:
         print(f"Price Migrator is running (port {info['port']}). Run `pricemigrate open` to open it.")
     elif not browser(auth_url(info)):
+        if sys.stdout is None:
+            raise LaunchError("Could not open your browser. Check your default browser settings.")
         print(f"Couldn't open a browser. Open this address:\n  {auth_url(info)}")
     return 0
 
@@ -160,12 +153,35 @@ def cmd_quit(args) -> int:
     if not info:
         print("Price Migrator isn't running.")
         return 0
-    pid = int(info["pid"])
-    os.kill(pid, signal.SIGTERM)
-    print("Quitting Price Migrator. If customers are being moved, it stops after the current one…")
+    # Use the same authenticated, graceful shutdown as the browser. Never signal a PID
+    # from disk (even os.kill(pid, 0) can terminate a process on Windows).
+    if not isinstance(info.get("csrf"), str):
+        raise LaunchError("An older version is running. Use its Quit button first.")
+    origin = f"http://127.0.0.1:{info['port']}"
+    conn = http.client.HTTPConnection("127.0.0.1", info["port"], timeout=5)
+    try:
+        conn.request("GET", f"/auth?token={quote(info['token'])}")
+        response = conn.getresponse()
+        cookie = response.getheader("Set-Cookie", "").partition(";")[0]
+        response.read()
+        if response.status != 303 or not cookie:
+            raise LaunchError("Could not sign in to quit. Use the app's Quit button.")
+        conn.request("POST", "/quit", body="confirm=yes", headers={
+            "Cookie": cookie, "Origin": origin, "X-CSRF-Token": info["csrf"],
+            "Content-Type": "application/x-www-form-urlencoded",
+        })
+        response = conn.getresponse()
+        response.read()
+        if response.status != 200:
+            raise LaunchError("Quit was refused. Use the app's Quit button.")
+    except (OSError, http.client.HTTPException) as exc:
+        raise LaunchError("Lost contact with Price Migrator. Check its status.") from exc
+    finally:
+        conn.close()
+    print("Quitting Price Migrator. If customers are being moved, it stops after the current one...")
     deadline = time.monotonic() + QUIT_TIMEOUT
     while time.monotonic() < deadline:
-        if not pid_alive(pid):
+        if read_info() != info:
             print("Price Migrator has quit.")
             return 0
         time.sleep(0.2)
@@ -252,7 +268,14 @@ def add_to_dock(app: Path) -> None:
 
 
 def cmd_install_shortcut(args, ask=input) -> int:
-    app = build_shortcut(Path(args.dest).expanduser(), force=args.force)
+    dest = Path(args.dest).expanduser() if args.dest else None
+    if sys.platform == "win32":
+        from .windows import install_shortcut
+        if args.dock:
+            raise LaunchError("The Dock is only available on macOS.")
+        print(f"Made {install_shortcut(dest, args.force)}")
+        return 0
+    app = build_shortcut(dest or Path.home() / "Applications", force=args.force)
     print(f"Made {app}")
     dock = args.dock
     if dock is None and sys.stdin.isatty() and not in_dock(app):
@@ -266,9 +289,10 @@ def cmd_install_shortcut(args, ask=input) -> int:
 # ---------------------------------------------------------------------------- update
 
 def find_uv() -> str:
-    uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / "uv")
+    name = "uv.exe" if sys.platform == "win32" else "uv"
+    uv = shutil.which("uv") or str(Path.home() / ".local" / "bin" / name)
     if not Path(uv).exists():
-        raise LaunchError("uv isn't installed. Install it with: curl -LsSf https://astral.sh/uv/install.sh | sh")
+        raise LaunchError("Install uv from https://docs.astral.sh/uv/ first.")
     return uv
 
 
@@ -281,6 +305,11 @@ def update_command(uv: str, source: str | None) -> list[str]:
 def cmd_update(args, run=subprocess.run) -> int:
     if find_running():
         raise LaunchError("Quit Price Migrator first (its Quit button, or `pricemigrate quit`), then update.")
+    if sys.platform == "win32":
+        # The running tool can lock its own executable and Python DLLs.
+        command = update_command(find_uv(), args.source)
+        quoted = " ".join("'" + arg.replace("'", "''") + "'" for arg in command)
+        raise LaunchError(f"Run this directly in PowerShell to update on Windows:\n& {quoted}")
     before = version()
     result = run(update_command(find_uv(), args.source))
     if result.returncode != 0:
@@ -300,8 +329,8 @@ def parser() -> argparse.ArgumentParser:
     o.add_argument("--no-browser", action="store_true", help="only start it")
     sub.add_parser("quit", help="stop Price Migrator")
     sub.add_parser("status", help="is Price Migrator running?")
-    s = sub.add_parser("install-shortcut", help='make "Price Migrator.app" (macOS)')
-    s.add_argument("--dest", default="~/Applications", help="folder for the app (default ~/Applications)")
+    s = sub.add_parser("install-shortcut", help='create a Start menu or Applications shortcut')
+    s.add_argument("--dest", help="override the shortcut folder")
     s.add_argument("--force", action="store_true", help="replace an existing app of the same name")
     s.add_argument("--dock", dest="dock", action="store_true", default=None, help="add it to the Dock")
     s.add_argument("--no-dock", dest="dock", action="store_false", help="don't ask about the Dock")
@@ -320,8 +349,12 @@ def main(argv: list[str] | None = None) -> int:
         args.no_browser = False
     try:
         return COMMANDS[args.command](args)
-    except LaunchError as e:
-        print(e, file=sys.stderr)
+    except (LaunchError, OSError) as e:
+        if sys.platform == "win32" and sys.stderr is None:
+            from .windows import show_error
+            show_error(str(e))
+        else:
+            print(e, file=sys.stderr)
         return 1
 
 

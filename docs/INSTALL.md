@@ -1,22 +1,55 @@
-# Installing Price Migrator (Mac)
+# Installing Price Migrator on Windows and macOS
 
 For whoever installs it: yourself, or someone helping you on a call (it is done once). The guide to
 using the app, with screenshots, is [USER-GUIDE.md](USER-GUIDE.md).
 
-## Distribution
+Use the **0.2.0 wheel** for Windows. The earlier 0.1.0 release supports macOS only.
+Save `pricemigrate-0.2.0-py3-none-any.whl` in Downloads. Developers can build it with
+`uv build --wheel`. Installation needs internet access for Python and dependencies.
 
-Install from the **wheel file** (`pricemigrate-<version>-py3-none-any.whl`), attached to each
-release or built with `uv build --wheel`. An update is a new file. A browser-downloaded wheel
-carries a quarantine flag, but it is a data file: uv unpacks it without the flag and nothing
-Gatekeeper checks is involved. (Alternative: install straight from the repository with
-`uv tool install git+<repository URL>`.)
+## Windows
 
-## Install (one paste into Terminal)
+Open PowerShell as your usual user. If you don't have [uv](https://docs.astral.sh/uv/getting-started/installation/),
+run `winget install --id=astral-sh.uv -e`, then close and reopen PowerShell.
+
+Paste this block. If your Downloads folder is elsewhere, change the first line.
+
+```powershell
+$wheel = Join-Path $HOME 'Downloads\pricemigrate-0.2.0-py3-none-any.whl'
+uv tool install --force $wheel
+if ($LASTEXITCODE -eq 0) {
+    & (Join-Path (uv tool dir --bin) 'pricemigrate.exe') install-shortcut
+}
+```
+
+Open **Start**, search for **Price Migrator**, then click it. You can pin it to Start.
+If the shortcut fails, run `& (Join-Path (uv tool dir --bin) 'pricemigrate.exe') open`
+in PowerShell to see the error. Use `status` or `quit` in place of `open` to check or stop it.
+
+- **Update** by quitting the app, changing the filename in the block above to the new
+  wheel, and running the block again. Run uv directly so Windows can replace the executable.
+- **Data** lives in `%LOCALAPPDATA%\PriceMigrate` under your user profile.
+  Keys are in Credential Manager → Windows Credentials → Generic Credentials.
+- **Uninstall** by quitting, running `uv tool uninstall pricemigrate`, then removing
+  `Price Migrator.lnk` from `shell:programs` in File Explorer. To erase history and saved
+  keys too, delete the data folder and the credentials named `PriceMigrate` or ending in
+  `@PriceMigrate`. Revoke unused restricted keys in Stripe.
+
+### Windows test on a clean user profile
+
+1. Install the wheel, close PowerShell and open the Start menu shortcut twice.
+   Check that both tabs use the same port and that the app stays open.
+2. Connect a sandbox account. Quit and reopen, then preview using the saved connection.
+3. Run a sandbox test batch. Check that the screen can turn off without the PC sleeping.
+   During a longer move, quit and reopen. Check the remaining count before resuming.
+4. Export a CSV, check the report, then reinstall the wheel and verify that history remains.
+
+## macOS
 
 With the wheel in Downloads:
 
 ```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install ~/Downloads/pricemigrate-0.1.0-py3-none-any.whl && ~/.local/bin/pricemigrate install-shortcut
+curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install ~/Downloads/pricemigrate-0.2.0-py3-none-any.whl && ~/.local/bin/pricemigrate install-shortcut
 ```
 
 - uv installs its own Python (macOS ships none) into `~/.local/share/uv`.
@@ -24,19 +57,19 @@ curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install 
   flag, so no Gatekeeper prompt) and asks whether to add it to the Dock (`--dock` / `--no-dock`
   to skip the question).
 
-## Everyday use
+## Everyday use on either platform
 
-- Click **Price Migrator** (Dock or `~/Applications`). It starts the app in the background if it
+- Click **Price Migrator** (Start menu, Dock or `~/Applications`). It starts the app in the background if it
   isn't running, then opens it in the default browser. A second click reuses the running app.
 - **Quit** in the app's top bar. If a run is in progress it asks first, then stops after the
   customer being changed right now. Everything is saved; Resume is on the Home page.
 - The app also quits by itself after 2 hours with no use and nothing running.
-- While a preview, run or check is running, the Mac is kept awake (`caffeinate -i`). Closing a
-  laptop's lid still sleeps it: keep it open (and plugged in) during a long run.
+- While a preview, run or check is running, the app requests that the computer stay awake.
+  Closing a laptop lid can still put it to sleep: keep it open (and plugged in) during a long run.
 
 Terminal equivalents: `pricemigrate open`, `pricemigrate quit`, `pricemigrate status`.
 
-## Update
+## Update on macOS
 
 ```sh
 ~/.local/bin/pricemigrate update --from ~/Downloads/pricemigrate-0.2.0-py3-none-any.whl
@@ -45,7 +78,7 @@ Terminal equivalents: `pricemigrate open`, `pricemigrate quit`, `pricemigrate st
 (`pricemigrate update` with no `--from` runs `uv tool upgrade pricemigrate`, which suits the git
 option.) Quit the app first; the database is upgraded automatically on the next start.
 
-## Where things are
+## Where things are on macOS
 
 | What | Where |
 |---|---|
@@ -54,7 +87,7 @@ option.) Quit the app first; the database is upgraded automatically on the next 
 | Database, log, running-server info | `~/Library/Application Support/PriceMigrate` (folder `0700`, files `0600`) |
 | API keys | macOS Keychain, service `PriceMigrate` (Keychain Access → search "PriceMigrate") |
 
-## Uninstall
+## Uninstall on macOS
 
 ```sh
 ~/.local/bin/pricemigrate quit; ~/.local/bin/uv tool uninstall pricemigrate; rm -rf ~/Applications/"Price Migrator.app"

@@ -55,7 +55,7 @@ class Job:
 class Jobs:
     """Starts jobs, at most one at a time. `io_for(connection)` returns a StripeIO for a saved
     connection, reading its key from the Keychain at the start of each job. `on_busy(bool)` is
-    told when a job starts and ends (the server uses it to keep the Mac awake)."""
+    told when a job starts and ends (the server uses it to prevent idle sleep)."""
 
     def __init__(self, store: Store, io_for: Callable[[dict], StripeIO],
                  on_busy: Callable[[bool], None] | None = None):
@@ -113,7 +113,6 @@ class Jobs:
             prev_state = begin()  # state change happens before returning, so the page sees it at once
             job = Job(id=next(self._ids), kind=kind, migration_id=migration_id, limit=limit)
             self.current = job
-            self._notify(True)
             self._thread = threading.Thread(target=self._main, args=(job, work, prev_state),
                                             name=f"job-{job.id}-{kind}", daemon=True)
             self._thread.start()
@@ -123,6 +122,7 @@ class Jobs:
         # Exceptions are caught (and the state restored) here; anything harsher than Exception
         # behaves like a crash, and Store.recover() cleans up on the next start.
         try:
+            self._notify(True)  # Windows sleep requests are scoped to this thread.
             work(job, prev_state)
             if job.state == "running":
                 job.state = "stopped" if job.stopping else "done"
@@ -138,7 +138,7 @@ class Jobs:
         if self.on_busy:
             try:
                 self.on_busy(busy)
-            except Exception:  # keeping the Mac awake is a nicety; never let it break a job
+            except Exception:  # preventing idle sleep is a nicety; never let it break a job
                 pass
 
     def shutdown(self, timeout: float) -> None:

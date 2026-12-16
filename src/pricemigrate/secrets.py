@@ -1,6 +1,8 @@
-"""API keys live only in the macOS Keychain (via keyring): service PriceMigrate, account =
+"""API keys live only in the OS credential store (via keyring): service PriceMigrate, account =
 the connection's keychain_account. Never in SQLite, logs or pages."""
 from __future__ import annotations
+
+import sys
 
 import keyring
 import keyring.errors
@@ -8,6 +10,23 @@ import keyring.errors
 from .core.rules import Abort
 
 SERVICE = "PriceMigrate"
+WINDOWS = sys.platform == "win32"
+STORE_NAME = "Windows Credential Manager" if WINDOWS else "the Keychain"
+MANAGER = "Credential Manager" if WINDOWS else "Keychain Access"
+BACKEND_ERRORS = (keyring.errors.KeyringError, OSError, RuntimeError)
+if WINDOWS:
+    # WinVault propagates native failures (including denied access) outside KeyringError.
+    from win32ctypes.pywin32 import pywintypes
+    BACKEND_ERRORS += (pywintypes.error,)
+
+
+def _backend():
+    if WINDOWS:
+        from keyring.backends.Windows import WinVaultKeyring
+        vault = WinVaultKeyring()
+        vault.persist = "local machine"  # keep credentials on this PC, even for roaming profiles
+        return vault
+    return keyring.get_keyring()
 
 
 class MissingKey(Abort):
@@ -22,31 +41,31 @@ def set_key(account: str, api_key: str) -> None:
     if not account:
         raise ValueError("A Keychain account name is required.")
     try:
-        keyring.set_password(SERVICE, account, api_key.strip())
-    except keyring.errors.KeyringError as e:
-        raise KeychainError("The key couldn't be saved in the macOS Keychain "
+        _backend().set_password(SERVICE, account, api_key.strip())
+    except BACKEND_ERRORS as e:
+        raise KeychainError(f"The key couldn't be saved in {STORE_NAME} "
                             f"({type(e).__name__}). Nothing was saved.") from None
 
 
 def get_key(account: str) -> str:
     try:
-        key = keyring.get_password(SERVICE, account) if account else None
-    except keyring.errors.KeyringError as e:
-        raise KeychainError(f"The key couldn't be read from the macOS Keychain ({type(e).__name__}).") from None
+        key = _backend().get_password(SERVICE, account) if account else None
+    except BACKEND_ERRORS as e:
+        raise KeychainError(f"The key couldn't be read from {STORE_NAME} ({type(e).__name__}).") from None
     if not key:
-        raise MissingKey("The Stripe key for this account is missing from the Keychain. "
+        raise MissingKey(f"The Stripe key for this account is missing from {STORE_NAME}. "
                          "Open the account on the Home page and replace its key.")
     return key
 
 
 def delete_key(account: str) -> None:
     try:
-        keyring.delete_password(SERVICE, account)
+        _backend().delete_password(SERVICE, account)
     except keyring.errors.PasswordDeleteError:
         pass  # already gone
-    except keyring.errors.KeyringError as e:
-        raise KeychainError(f"The key couldn't be removed from the macOS Keychain ({type(e).__name__}). "
-                            "You can delete the 'PriceMigrate' entry in Keychain Access.") from None
+    except BACKEND_ERRORS as e:
+        raise KeychainError(f"The key couldn't be removed from {STORE_NAME} ({type(e).__name__}). "
+                            f"You can delete the 'PriceMigrate' entry in {MANAGER}.") from None
 
 
 def io_for(connection: dict):

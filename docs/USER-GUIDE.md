@@ -4,7 +4,8 @@ Price Migrator moves your Stripe subscribers from one price to another. **Nobody
 the day you run it**: each customer keeps paying their current price until their next renewal
 date, then pays the new one. Anything unusual is put on a review list and left untouched.
 
-It runs on your Mac only. Open it from **Price Migrator** in Applications (or the Dock).
+Open **Price Migrator** from the Windows Start menu or from Applications on your Mac.
+The app runs on your computer and opens in your default browser.
 
 A price change goes through five steps, listed on the left of the page: **Prices**, **Preview**,
 **Test batch**, **Move the rest** and **Report**. Each step shows its result under its name, and
@@ -23,8 +24,8 @@ Tip: do a first run in your Stripe **sandbox** (test mode). The app shows a gree
 
 ## 1. Connect your Stripe account
 
-Paste the key and click **Check and save**. The app checks it with Stripe and keeps it in your
-Mac's Keychain. You only do this once.
+Paste the key and click **Check and save**. The app checks it with Stripe and keeps it in
+Windows Credential Manager or the macOS Keychain. You only do this once.
 
 ![Connect page](images/guide-1-connect.png)
 
@@ -60,8 +61,8 @@ Click **Move … customers**. A progress bar shows how many have moved. Every cu
 it is changed; anything that changed since the preview goes to the review list.
 
 - You can close the browser tab: the move keeps going. Open the app again to see it.
-- **Keep the Mac on and the lid open** until it finishes (about 10 minutes per thousand customers).
-  The app stops the Mac from sleeping while it works, but closing the lid stops it.
+- **Keep your computer on and the lid open** until it finishes (about 10 minutes per thousand customers).
+  The app requests that your computer stay awake while it works. Closing the lid can still put it to sleep.
 - **Stop** pauses after the current customer. **Resume** carries on where it stopped; nobody is
   moved twice.
 

@@ -40,7 +40,7 @@ SECURITY_HEADERS = [
 
 @dataclass
 class Security:
-    """Per-launch secrets. Nothing here is ever written anywhere except server.json (0600)."""
+    """Per-launch secrets. Only the launcher token and CSRF value go in the private server.json file."""
     port: int
     token: str = field(default_factory=lambda: secrets.token_urlsafe(32))      # in the launch URL
     session: str = field(default_factory=lambda: secrets.token_urlsafe(32))    # the cookie value
