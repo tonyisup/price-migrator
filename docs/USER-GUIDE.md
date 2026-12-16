@@ -12,15 +12,45 @@ A price change goes through five steps, listed on the left of the page: **Prices
 the app always opens on the step with the next thing to do. Click a finished step to look at it
 again.
 
-## Before you start: a restricted key
+## Try it first without a Stripe account
 
-The app works with a *restricted key* that can only do what it needs. In the Stripe Dashboard
-open the **API keys** page and click **Create restricted key**, name it *Price Migrator*, and set
-**Subscriptions: Write**, **Prices: Read**, **Products: Read**, **Customers: Read** (everything
-else None). The app's Connect page repeats these steps.
+Click **Try with sample data** on Home. The blue **Demo** banner means this exercise runs
+entirely on your computer. It uses 250 fictional Book Club subscriptions and never contacts Stripe.
 
-Tip: do a first run in your Stripe **sandbox** (test mode). The app shows a green
-**Practice mode** banner there, and a red **LIVE — real customers** banner with a live key.
+![Home with the Try with sample data button](images/guide-0-demo.png)
+
+1. Leave the $10 and $15 monthly prices selected and click **Continue to preview**.
+2. Look at **Needs review**. By default, 240 customers can move and 10 stay put. If you include
+   free trials and update the preview, another five qualify.
+3. Move the test batch of five. Check the price per seat and quantity in the table,
+   tick the confirmation box and continue.
+4. Start the rest. Try **Stop**, then return to Home and choose **Resume demo**.
+   When it finishes, download the report. Demo exports are marked as sample data.
+
+![Book Club demo with both prices selected](images/guide-demo-prices.png)
+
+Home keeps demos separate from Stripe history. **Start a new demo** gives you a fresh set of
+customers. The exercise teaches the controls. It cannot check your Stripe permissions or invoices.
+
+## Choose a Stripe key
+
+**For sandbox practice**, use the account picker in Stripe to **Switch to sandbox** and select
+an existing sandbox or create one. You need test subscriptions there to practice a move.
+Use a restricted test key (`rk_test_`) if possible. For a full sandbox key (`sk_test_`),
+expand **Using a full sandbox key?** and confirm that you understand its access before saving.
+The green **Practice mode** banner means the app is connected to Stripe test data.
+
+**For live customers**, use a restricted key (`rk_live_`). Check for the red **LIVE** banner.
+Full live keys are refused. Never send a key by email or chat.
+
+1. Open [API keys](https://dashboard.stripe.com/apikeys) for the correct account.
+   Choose **Create secret key** or **Create restricted key**.
+2. If asked, choose **Sharing with a third-party service**. Enter **Price Migrator** as the
+   vendor and `https://github.com/tonyisup/price-migrator` as the URL.
+3. Choose **Custom permissions** for this account. Set **Subscriptions** to **Write** and
+   **Prices**, **Products** and **Customers** to **Read**. Leave everything else at **None**.
+4. Name the key **Price Migrator**, review the permissions, create the key and copy it directly
+   into the app. See [Stripe’s API key guide](https://docs.stripe.com/keys) for more detail.
 
 ## 1. Connect your Stripe account
 

@@ -19,9 +19,10 @@
   {% if key_error %}<p class="notice notice-error" role="alert">{{ key_error }}</p>{% endif %}
   <form method="post" action="/connections/{{ conn.id }}/key" class="stack">
     <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
-    <label for="api_key">New restricted key</label>
+    <label for="api_key">New Stripe key</label>
     <input id="api_key" name="api_key" type="password" required autocomplete="off" autocapitalize="off"
            spellcheck="false" placeholder="{{ 'rk_live_…' if conn.livemode else 'rk_test_…' }}">
+    {% if not conn.livemode %}{% include "_sandbox_consent.html" %}{% endif %}
     <p><button class="button button-secondary" type="submit">Check and replace</button></p>
   </form>
 </section>

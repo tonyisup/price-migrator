@@ -189,6 +189,16 @@ class Store:
 
     # ------------------------------------------------------------------ connections
 
+    def demo_connection(self) -> int:
+        """Reserve one internal connection. No key or user-supplied label selects demo mode."""
+        with self.tx() as db:
+            row = db.execute("SELECT id FROM connections WHERE keychain_account = 'demo'").fetchone()
+            if row:
+                return row[0]
+            return db.execute(
+                "INSERT INTO connections (label, livemode, keychain_account, created_at) "
+                "VALUES ('Book Club demo', 0, 'demo', ?)", (now_iso(),)).lastrowid
+
     def add_connection(self, label: str, livemode: bool, keychain_account: str | None = None,
                        stripe_account_id: str | None = None, account_name: str | None = None) -> int:
         """Save a connection (never its key). The Keychain account defaults to the connection id."""
@@ -237,6 +247,7 @@ class Store:
     def _connection(r: sqlite3.Row) -> dict:
         d = dict(r)
         d["livemode"] = bool(d["livemode"])
+        d["demo"] = d["keychain_account"] == "demo"
         return d
 
     # ------------------------------------------------------------------ migrations

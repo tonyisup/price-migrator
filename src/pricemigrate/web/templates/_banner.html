@@ -1,4 +1,6 @@
-{% if mode == "live" %}
+{% if demo %}
+<div class="banner banner-demo" role="status"><strong>Demo</strong> · Sample customers only. This exercise never contacts Stripe.</div>
+{% elif mode == "live" %}
 <div class="banner banner-live" role="status"><strong>LIVE</strong> — real customers. Changes here affect real subscriptions.</div>
 {% elif mode == "test" %}
 <div class="banner banner-test" role="status"><strong>Practice mode</strong> — no real customers.</div>

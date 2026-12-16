@@ -15,6 +15,7 @@ from ..core.catalog import ChoiceCheck, fetch_choice, group_by_product, load_pri
 from ..core.keys import KeyCheck, KeyProblem, check_key, clean_key, format_problem
 from ..core.rules import Abort
 from ..core.stripe_io import StripeIO
+from .. import demo
 from ..jobs import JobBusy, Jobs
 from ..store import Store
 from .migration_routes import new_steps
@@ -27,10 +28,10 @@ def clean_label(raw: str) -> str:
     return " ".join((raw or "").split())[:MAX_LABEL]
 
 
-def validate_key(raw: str) -> tuple[str, KeyCheck]:
+def validate_key(raw: str, *, allow_test_secret: bool = False) -> tuple[str, KeyCheck]:
     """Format check, then read calls against Stripe. Raises KeyProblem."""
     key = clean_key(raw)
-    problem = format_problem(key)
+    problem = format_problem(key, allow_test_secret=allow_test_secret)
     if problem:
         raise KeyProblem(problem)
     return key, check_key(StripeIO(key))
@@ -55,10 +56,11 @@ def add_setup_routes(app: FastAPI, store: Store, jobs: Jobs, keys, render) -> No
         return render(request, "connect.html")
 
     @app.post("/connect", response_class=HTMLResponse)
-    def connect_submit(request: Request, api_key: Annotated[str, Form()] = "", label: Annotated[str, Form()] = ""):
+    def connect_submit(request: Request, api_key: Annotated[str, Form()] = "", label: Annotated[str, Form()] = "",
+                       sandbox_consent: Annotated[str, Form()] = ""):
         label = clean_label(label)
         try:
-            key, chk = validate_key(api_key)
+            key, chk = validate_key(api_key, allow_test_secret=sandbox_consent == "yes")
         except KeyProblem as e:
             return render(request, "connect.html", status_code=400, error=str(e), label=label)
         existing = store.find_connection(chk.account_id, chk.live) if chk.account_id else None
@@ -80,18 +82,24 @@ def add_setup_routes(app: FastAPI, store: Store, jobs: Jobs, keys, render) -> No
     @app.get("/connections/{connection_id}", response_class=HTMLResponse)
     def connection_page(request: Request, connection_id: int, connected: int = 0):
         conn = connection_or_404(connection_id)
+        if conn["demo"]:
+            return RedirectResponse("/#demo", status_code=303)
         return render(request, "connection.html", mode=mode(conn), conn=conn, connected=bool(connected),
                       in_use=store.connection_in_use(connection_id))
 
     @app.post("/connections/{connection_id}/key", response_class=HTMLResponse)
-    def replace_key(request: Request, connection_id: int, api_key: Annotated[str, Form()] = ""):
+    def replace_key(request: Request, connection_id: int, api_key: Annotated[str, Form()] = "",
+                    sandbox_consent: Annotated[str, Form()] = ""):
         conn = connection_or_404(connection_id)
+
+        if conn["demo"]:
+            raise HTTPException(404)
 
         def again(error: str, status: int = 400):
             return render(request, "connection.html", mode=mode(conn), status_code=status, conn=conn,
                           in_use=store.connection_in_use(connection_id), key_error=error)
         try:
-            key, chk = validate_key(api_key)
+            key, chk = validate_key(api_key, allow_test_secret=not conn["livemode"] and sandbox_consent == "yes")
         except KeyProblem as e:
             return again(str(e))
         if chk.live != conn["livemode"]:
@@ -111,6 +119,8 @@ def add_setup_routes(app: FastAPI, store: Store, jobs: Jobs, keys, render) -> No
     @app.post("/connections/{connection_id}/remove")
     def remove_connection(request: Request, connection_id: int):
         conn = connection_or_404(connection_id)
+        if conn["demo"]:
+            raise HTTPException(404)
         store.delete_connection(connection_id)  # refuses (StateError) if the history refers to it
         keys.delete_key(conn["keychain_account"])
         return RedirectResponse("/", status_code=303)
@@ -120,7 +130,11 @@ def add_setup_routes(app: FastAPI, store: Store, jobs: Jobs, keys, render) -> No
     def picker(request: Request, conn: dict, io: StripeIO, chk: ChoiceCheck | None = None,
                current: list[str] = (), new: str | None = None, status_code: int = 200):
         entries = load_prices(io)
-        usable_new = [e for e in entries if e["active"] and e["product_active"] is not False]
+        if conn["demo"]:
+            usable_new = [e for e in entries if e["id"] == demo.NEW]
+            entries = [e for e in entries if e["id"] == demo.CURRENT]
+        else:
+            usable_new = [e for e in entries if e["active"] and e["product_active"] is not False]
         return render(request, "picker.html", mode=mode(conn), status_code=status_code, conn=conn,
                       current_groups=group_by_product(entries), new_groups=group_by_product(usable_new),
                       selected_current=set(current), selected_new=new, chk=chk, missing=_missing(current, new),
@@ -129,7 +143,10 @@ def add_setup_routes(app: FastAPI, store: Store, jobs: Jobs, keys, render) -> No
     @app.get("/connections/{connection_id}/new", response_class=HTMLResponse)
     def choose_prices(request: Request, connection_id: int):
         conn = connection_or_404(connection_id)
-        return picker(request, conn, jobs.connection_io(conn))
+        io = jobs.connection_io(conn)
+        if conn["demo"]:
+            return picker(request, conn, io, fetch_choice(io, [demo.CURRENT], demo.NEW), [demo.CURRENT], demo.NEW)
+        return picker(request, conn, io)
 
     @app.get("/connections/{connection_id}/check", response_class=HTMLResponse)
     def check_prices(request: Request, connection_id: int, current: Annotated[list[str], Query()] = [],
@@ -148,6 +165,8 @@ def add_setup_routes(app: FastAPI, store: Store, jobs: Jobs, keys, render) -> No
         io = jobs.connection_io(conn)
         current, new = _ids(current), (_ids([new]) or [None])[0]
         chk = fetch_choice(io, current, new)
+        if conn["demo"] and (current != [demo.CURRENT] or new != demo.NEW):
+            chk.blockers.append("For this demo, select $10 as the current price and $15 as the new price.")
         if not chk.ok:
             return picker(request, conn, io, chk, current, new, status_code=400)
         mid = store.create_migration(connection_id, snapshot(chk.new), [snapshot(p) for p in chk.current], ["active"])

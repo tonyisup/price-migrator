@@ -411,3 +411,56 @@ def test_table_controls_swap_only_their_table(app, client, store, fake):
     plan_form = html.split('id="plan-table"')[1].split("</form>")[0]
     assert 'name="rq" value="y"' in plan_form and 'name="q" value="x"' in plan_form
     assert plan_form.count('name="q"') == 1
+
+
+def test_demo_round_trip_isolated_from_stripe(app, store, client, fake, memory_keyring, monkeypatch):
+    from pricemigrate import demo
+    monkeypatch.setattr(demo, "MOVE_DELAY", 0)
+    store.add_connection("Real shop", True)
+    monkeypatch.setattr(app.state.jobs, "io_for", lambda c: pytest.fail("demo requested credentials"))
+    assert "Try with sample data" in client.get("/").text
+    assert client.post("/demo").status_code == 403
+    picker = post(client, app, "/demo").headers["location"]
+    assert picker == "/connections/2/new"
+    assert post(client, app, "/demo").headers["location"] == picker
+    assert "Sample customers only" in client.get(picker).text
+    for action in ("key", "remove"):
+        assert post(client, app, f"/connections/2/{action}", api_key=KEY).status_code == 404
+    def preview():
+        r = post(client, app, "/connections/2/migrations", current=demo.CURRENT, new=demo.NEW)
+        assert r.status_code == 303
+        mid = int(r.headers["location"].split("/")[-1])
+        job = app.state.jobs.wait(5)
+        assert job.state == "done", job.error
+        assert len(store.plan_rows(mid)) == 240 and len(store.review_rows(mid)) == 10
+        return mid
+    mid = preview()
+    url = f"/migrations/{mid}"
+    for suffix in ("", "?tab=review", "?step=batch", "/customers.csv", "/review.csv"):
+        response = client.get(url + suffix)
+        assert response.status_code == 200 and "dashboard.stripe.com" not in response.text
+    assert run(client, app, mid, kind="batch", batch_size="5").status_code == 303
+    assert store.outcome_counts(mid)["updated"] == 5
+    assert "Price per seat" in client.get(url).text
+    assert run(client, app, mid, kind="rest").status_code == 400
+    assert run(client, app, mid, kind="rest", checked="yes").status_code == 303
+    assert store.report_counts(mid)["migrated"] == 240
+    report = client.get(url)
+    assert "Demo complete" in report.text and "dashboard.stripe.com" not in report.text
+    csv = client.get(url + "/report.csv")
+    assert "demo-price-change" in csv.headers["content-disposition"] and "dashboard.stripe.com" not in csv.text
+    assert preview() != mid
+    assert "Real shop" in client.get("/").text
+    assert not fake.opts and not memory_keyring.items
+
+
+def test_stale_demo_controls_cannot_stop_a_different_job(app, client):
+    from pricemigrate.jobs import Job
+    job = Job(id=2, kind="run", migration_id=42)
+    app.state.jobs.current = job
+    assert post(client, app, "/jobs/stop?migration_id=41").status_code == 409
+    assert not job.stopping
+    r = client.get("/jobs/current?migration_id=41", headers={"hx-request": "true"})
+    assert r.headers["hx-refresh"] == "true" and "Stop" not in r.text
+    assert post(client, app, "/jobs/stop?migration_id=42").status_code == 303
+    assert job.stopping

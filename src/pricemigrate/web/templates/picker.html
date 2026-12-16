@@ -20,13 +20,14 @@
     <div class="rail-summary">
       <span class="muted">New price change ·</span>
       <a href="/connections/{{ conn.id }}">{{ conn.label }}</a>
-      {% if conn.livemode %}<span class="tag tag-live">Live</span>{% else %}<span class="tag tag-test">Practice</span>{% endif %}
+      {% if conn.livemode %}<span class="tag tag-live">Live</span>{% else %}<span class="tag {{ 'tag-demo' if demo else 'tag-test' }}">{{ "Demo" if demo else "Practice" }}</span>{% endif %}
     </div>
     {{ rail_steps(steps) }}
   </aside>
 
   <div class="step-main">
     <div class="step-head"><h1>Choose prices — {{ conn.label }}</h1></div>
+    {% if demo %}<p class="demo-tip">We’ve selected the Book Club’s $10 monthly plan and its new $15 price. Continue to preview to see who can move and who needs review.</p>{% endif %}
     {% if not current_groups %}
     <p class="notice">This Stripe account has no subscription prices yet. Create the new price in the Stripe
        Dashboard, then reload this page.</p>
@@ -48,7 +49,7 @@
 
       <section>
         <h2>2. What should they move to?</h2>
-        <p class="muted">Pick one active price. If the new price doesn't exist yet, create it in the Stripe Dashboard and reload this page.</p>
+        <p class="muted">Pick one active price.{% if not demo %} If the new price doesn't exist yet, create it in the Stripe Dashboard and reload this page.{% endif %}</p>
         <input class="search" type="search" placeholder="Search by product, amount or ID" data-filter="new-list" aria-label="Search new prices">
         <div id="new-list" class="price-list">
         {% for g in new_groups %}

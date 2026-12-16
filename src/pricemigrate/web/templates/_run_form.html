@@ -10,10 +10,10 @@
   {% else %}
     {% if only_batches and checked %}
     <input type="hidden" name="checked" value="yes">
-    <p class="notice notice-ok">You've checked the test batch in Stripe. <a href="/migrations/{{ m.id }}?step=batch">See it again</a></p>
+    <p class="notice notice-ok">You've checked the test batch{% if not demo %} in Stripe{% endif %}. <a href="/migrations/{{ m.id }}?step=batch">See it again</a></p>
     {% elif only_batches %}
     <label class="check"><input type="checkbox" name="checked" value="yes" required>
-      I've checked the test batch customers in Stripe and they look right.</label>
+      I've checked the test batch customers{% if not demo %} in Stripe{% endif %} and they look right.</label>
     {% endif %}
     {% set n_label = pending %}
   {% endif %}

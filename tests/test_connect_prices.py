@@ -423,3 +423,28 @@ def test_blocked_choice_has_no_move_sentence(app, client):
     assert "can't be used together" in r.text and "will move to" not in r.text
     r = client.get("/connections/1/check?current=price_old&current=price_old_archived&new=price_new")
     assert "</strong> (Pro plan) or <strong>" in r.text
+
+
+def test_sandbox_secret_requires_consent_on_connect_and_replace(app, client, store, memory_keyring, fake):
+    secret = "sk_" + "test_SandboxExample0123456789"
+    assert connect(client, app, secret).status_code == 400 and not fake.opts
+    r = post(client, app, "/connect", api_key=secret, sandbox_consent="yes")
+    assert r.status_code == 303 and no_key_anywhere(r, secret)
+    assert not store.get_connection(1)["livemode"]
+    assert keychain.get_key("1") == secret
+    replacement = secret + "xyz"
+    assert post(client, app, "/connections/1/key", api_key=replacement).status_code == 400
+    assert keychain.get_key("1") == secret
+    assert post(client, app, "/connections/1/key", api_key=replacement, sandbox_consent="yes").status_code == 303
+    assert keychain.get_key("1") == replacement
+    with store.tx() as db:
+        assert secret not in "".join(db.iterdump())
+
+
+def test_consent_never_enables_live_secrets_or_malformed_keys(app, client, store, memory_keyring, fake):
+    store.add_connection("Shop", True)
+    for key in ("sk_" + "live_FullExample0123456789", "sk_test_short", "sk_test_abc123456789!"):
+        for path in ("/connect", "/connections/1/key"):
+            r = post(client, app, path, api_key=key, sandbox_consent="yes")
+            assert r.status_code == 400 and no_key_anywhere(r, key)
+    assert not fake.opts and not memory_keyring.items

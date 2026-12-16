@@ -192,3 +192,14 @@ label.check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400
   .picker-cols { grid-template-columns: 1fr; }
   .step-main { padding: 16px 16px 0; }
 }
+
+.banner-demo { background: #35479b; color: white; }
+.demo-card, .demo-tip, .tag-demo { background: #eef2ff; color: #243570; border-color: #ccd6fb; }
+.demo-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; }
+.demo-intro p, .demo-history p { margin: 0; }
+.demo-history { border-top: 1px solid #ccd6fb; margin-top: 16px; padding-top: 12px; }
+.demo-history summary, .sandbox-consent summary { color: var(--accent); cursor: pointer; }
+.sandbox-consent { margin-top: 8px; }
+.steps code { overflow-wrap: anywhere; }
+.demo-history details { margin-top: 8px; }
+.demo-tip { padding: 12px 16px; border-radius: var(--radius); }

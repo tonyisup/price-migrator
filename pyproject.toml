@@ -1,6 +1,6 @@
 [project]
 name = "pricemigrate"
-version = "0.2.0"
+version = "0.3.0"
 description = "Move Stripe subscriptions to a new price, safely, from a local web page."
 readme = "README.md"
 license = "MIT"

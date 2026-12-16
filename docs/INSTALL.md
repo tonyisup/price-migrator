@@ -3,8 +3,8 @@
 For whoever installs it: yourself, or someone helping you on a call (it is done once). The guide to
 using the app, with screenshots, is [USER-GUIDE.md](USER-GUIDE.md).
 
-Use the **0.2.0 wheel** for Windows. The earlier 0.1.0 release supports macOS only.
-Save `pricemigrate-0.2.0-py3-none-any.whl` in Downloads. Developers can build it with
+Use the **0.3.0 wheel** on Windows or macOS for the built-in demo.
+Save `pricemigrate-0.3.0-py3-none-any.whl` in Downloads. Developers can build it with
 `uv build --wheel`. Installation needs internet access for Python and dependencies.
 
 ## Windows
@@ -15,7 +15,7 @@ run `winget install --id=astral-sh.uv -e`, then close and reopen PowerShell.
 Paste this block. If your Downloads folder is elsewhere, change the first line.
 
 ```powershell
-$wheel = Join-Path $HOME 'Downloads\pricemigrate-0.2.0-py3-none-any.whl'
+$wheel = Join-Path $HOME 'Downloads\pricemigrate-0.3.0-py3-none-any.whl'
 uv tool install --force $wheel
 if ($LASTEXITCODE -eq 0) {
     & (Join-Path (uv tool dir --bin) 'pricemigrate.exe') install-shortcut
@@ -49,7 +49,7 @@ in PowerShell to see the error. Use `status` or `quit` in place of `open` to che
 With the wheel in Downloads:
 
 ```sh
-curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install ~/Downloads/pricemigrate-0.2.0-py3-none-any.whl && ~/.local/bin/pricemigrate install-shortcut
+curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install ~/Downloads/pricemigrate-0.3.0-py3-none-any.whl && ~/.local/bin/pricemigrate install-shortcut
 ```
 
 - uv installs its own Python (macOS ships none) into `~/.local/share/uv`.
@@ -58,6 +58,8 @@ curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install 
   to skip the question).
 
 ## Everyday use on either platform
+
+- Click **Try with sample data** on Home to practice without a Stripe account.
 
 - Click **Price Migrator** (Start menu, Dock or `~/Applications`). It starts the app in the background if it
   isn't running, then opens it in the default browser. A second click reuses the running app.
@@ -72,7 +74,7 @@ Terminal equivalents: `pricemigrate open`, `pricemigrate quit`, `pricemigrate st
 ## Update on macOS
 
 ```sh
-~/.local/bin/pricemigrate update --from ~/Downloads/pricemigrate-0.2.0-py3-none-any.whl
+~/.local/bin/pricemigrate update --from ~/Downloads/pricemigrate-0.3.0-py3-none-any.whl
 ```
 
 (`pricemigrate update` with no `--from` runs `uv tool upgrade pricemigrate`, which suits the git

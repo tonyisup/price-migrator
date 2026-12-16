@@ -57,6 +57,8 @@ def create_app(store: Store, jobs: Jobs, security: Security, keys=None) -> FastA
 
     def mode_of(connection_id: int | None) -> str | None:
         conn = store.get_connection(connection_id) if connection_id else None
+        if conn and conn["demo"]:
+            return "demo"
         return None if conn is None else ("live" if conn["livemode"] else "test")
 
     def job_context() -> dict:
@@ -67,10 +69,12 @@ def create_app(store: Store, jobs: Jobs, security: Security, keys=None) -> FastA
 
     def render(request: Request, name: str, mode: str | None = None, status_code: int = 200, **ctx):
         jc = job_context()
-        if mode is None and jc["job"] is not None and jc["job"].running:
+        if ctx.get("conn", {}).get("demo"):
+            mode = "demo"
+        if mode is None and name in ("home.html", "_job.html", "quit.html") and jc["job"] is not None and jc["job"].running:
             mode = mode_of(jc["job_migration"]["connection_id"])  # a running job sets the banner
         return templates.TemplateResponse(request, name, {
-            "mode": mode, "csrf_token": security.csrf, "csrf_field": CSRF_FIELD, **jc, **ctx},
+            "demo": mode == "demo", "mode": mode, "csrf_token": security.csrf, "csrf_field": CSRF_FIELD, **jc, **ctx},
             status_code=status_code)
 
     app.state.render = render
@@ -103,24 +107,40 @@ def create_app(store: Store, jobs: Jobs, security: Security, keys=None) -> FastA
     @app.get("/", response_class=HTMLResponse)
     def home(request: Request):
         connections = {c["id"]: c for c in store.list_connections()}
-        migrations = []
+        migrations, demos = [], []
         for m in store.list_migrations():
             m["connection"] = connections.get(m["connection_id"])
             m["outcomes"] = store.outcome_counts(m["id"])
             m["checked"] = store.report_counts(m["id"]) if m["state"] == "verified" else None
-            migrations.append(m)
-        return render(request, "home.html", connections=list(connections.values()), migrations=migrations)
+            if m["connection"] and m["connection"]["demo"]:
+                demos.append(m)
+            else:
+                migrations.append(m)
+        return render(request, "home.html", connections=[c for c in connections.values() if not c["demo"]],
+                      migrations=migrations, demos=demos)
+
+    @app.post("/demo")
+    def start_demo():
+        return RedirectResponse(f"/connections/{store.demo_connection()}/new", status_code=303)
 
     @app.get("/jobs/current", response_class=HTMLResponse)
-    def job_fragment(request: Request):
+    def job_fragment(request: Request, migration_id: int | None = None):
+        # A tab left open on a demo must never pick up another migration's Stop button.
+        if migration_id is not None and (not jobs.current or jobs.current.migration_id != migration_id):
+            return HTMLResponse("", headers={"HX-Refresh": "true"})
         response = render(request, "_job.html")
         if request.headers.get("hx-request") and not (jobs.current and jobs.current.running):
             response.headers["HX-Refresh"] = "true"  # the job just ended: reload to show its results
         return response
 
     @app.post("/jobs/stop")
-    def stop_job(request: Request):
-        jobs.stop()
+    def stop_job(request: Request, migration_id: int | None = None):
+        job = jobs.current
+        if job and job.running:
+            if job.migration_id != migration_id:
+                return HTMLResponse("This job has changed. Reload the page.", status_code=409,
+                                    headers={"HX-Refresh": "true"})
+            job.stop()
         if request.headers.get("hx-request"):
             return render(request, "_job.html")
         return RedirectResponse("/", status_code=303)

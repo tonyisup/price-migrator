@@ -16,6 +16,7 @@ from .core.planner import build_plan
 from .core.rules import Abort
 from .core.stripe_io import StripeIO, explain_error
 from .core.verifier import verify
+from .demo import DemoIO
 from .store import RUNNABLE, VERIFIABLE, StateError, Store
 
 
@@ -167,26 +168,32 @@ class Jobs:
         else:
             self.store.set_error(job.migration_id, job.error)
 
-    def connection_io(self, conn: dict) -> StripeIO:
+    def connection_io(self, conn: dict, migration=None) -> StripeIO | DemoIO:
         """A StripeIO for a saved connection, its key read from the Keychain now and its mode
         cross-checked against the connection's."""
+        if conn.get("demo"):
+            if conn["livemode"]:
+                raise Abort("A demo cannot use a live connection.")
+            if migration:
+                return DemoIO(migration["created_at"], self.store.plan_rows(migration["id"]))
+            return DemoIO()
         io = self.io_for(conn)
         if io.live != conn["livemode"]:
             raise Abort("The saved key's mode (Practice vs Live) doesn't match this connection.")
         return io
 
-    def _io(self, migration: dict) -> StripeIO:
+    def _io(self, migration: dict) -> StripeIO | DemoIO:
         conn = self.store.get_connection(migration["connection_id"])
         if conn is None:
             raise Abort("The Stripe connection for this migration was removed.")
-        return self.connection_io(conn)
+        return self.connection_io(conn, migration)
 
     # ------------------------------------------------------------------ work
 
     def _preview(self, job: Job, prev_state: str) -> None:
         m = self.store.get_migration(job.migration_id)
         io = self._io(m)
-        job.phase = "Looking up subscriptions in Stripe"
+        job.phase = "Checking sample subscriptions" if isinstance(io, DemoIO) else "Looking up subscriptions in Stripe"
 
         def progress(n: int) -> None:
             job.done = n
@@ -232,7 +239,7 @@ class Jobs:
         m = self.store.get_migration(mid)
         io = self._io(m)
         rows = self.store.plan_rows(mid)
-        job.phase = "Checking the results in Stripe"
+        job.phase = "Checking sample results" if isinstance(io, DemoIO) else "Checking the results in Stripe"
         job.done, job.total = 0, len(rows)
 
         def progress(n: int) -> None:

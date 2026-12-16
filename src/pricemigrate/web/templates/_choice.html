@@ -15,7 +15,7 @@
       {% for p in chk.current %}<strong>{{ p.label }}</strong>{% if p.product_name %} ({{ p.product_name }}){% endif %}{% if not loop.last %} or {% endif %}{% endfor %}
       will move to <strong>{{ chk.new.label }}</strong>{% if chk.new.product_name %} ({{ chk.new.product_name }}){% endif %}
       at their next renewal.
-      <br><span class="muted">Next is a preview: nothing changes in Stripe until you confirm after it.</span></p>
+      <br><span class="muted">{% if demo %}This preview uses only sample data.{% else %}Next is a preview: nothing changes in Stripe until you confirm after it.{% endif %}</span></p>
     {% else %}<p></p>{% endif %}
     <button class="button" type="submit"{% if not chk.ok %} disabled{% endif %}>Continue to preview</button>
   </div>

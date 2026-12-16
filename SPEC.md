@@ -44,6 +44,12 @@ behaviour wins unless this spec says otherwise (§6 "differences").
 
 ## 3. Scope
 
+**v0.3.0 additions**
+- A local demo runs the same workflow for 250 sample customers. An internal credential-free
+  connection uses a separate adapter. Each demo reconstructs its own simulated subscriptions
+  from its saved outcomes. Real migrations always re-read Stripe.
+- A full sandbox key needs explicit consent on creation and replacement. Full live keys stay blocked.
+
 **v1**
 - Connect Stripe accounts with restricted API keys stored in Windows Credential Manager or macOS Keychain; clearly separate
   **Practice (test mode)** and **Live** connections.
@@ -220,7 +226,7 @@ SQLite at `<data dir>/pricemigrate.db` (`platformdirs.user_data_dir("PriceMigrat
 
 ## 8. Stripe details
 
-- **Restricted key** recommended, never the full secret key. Permissions to request (check the exact
+- **Restricted key** required for live use and recommended for sandbox use. Permissions to request (check the exact
   names in the Dashboard before writing the in-app guide): Subscriptions write, Prices read (write
   if the create-price option is built), Products read, Customers read. Invoices read only if the
   next-invoice preview is built (check what `create_preview` needs).

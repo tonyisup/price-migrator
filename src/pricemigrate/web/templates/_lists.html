@@ -19,7 +19,7 @@
   <section id="plan">{% include "_plan_table.html" %}</section>
   {% else %}
   <section id="review">
-    <p class="muted">These subscriptions are not changed. Each line says why. You can handle them in Stripe yourself.</p>
+    <p class="muted">These subscriptions are not changed. Each line says why. {% if not demo %}You can handle them in Stripe yourself.{% endif %}</p>
     {% include "_review_table.html" %}
   </section>
   {% endif %}

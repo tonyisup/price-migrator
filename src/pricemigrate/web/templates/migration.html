@@ -19,7 +19,7 @@
     <div class="rail-summary">
       <span class="muted">Price change #{{ m.id }} ·</span>
       <a href="/connections/{{ conn.id }}">{{ conn.label }}</a>
-      {% if live %}<span class="tag tag-live">Live</span>{% else %}<span class="tag tag-test">Practice</span>{% endif %}
+      {% if live %}<span class="tag tag-live">Live</span>{% else %}<span class="tag {{ 'tag-demo' if demo else 'tag-test' }}">{{ "Demo" if demo else "Practice" }}</span>{% endif %}
       <div class="rail-move">
         {% for p in m.current_prices %}<strong>{{ p|price }}</strong>{% if p.product_name %} <span class="muted">{{ p.product_name }}</span>{% endif %}<br>{% endfor %}
         → <strong>{{ m.new_price|price }}</strong>{% if m.new_price.product_name %} <span class="muted">{{ m.new_price.product_name }}</span>{% endif %}
@@ -111,17 +111,17 @@
     {{ job_card() }}
     <section id="batch" class="block">
       <p>{{ "This customer was" if batch_rows|length == 1 else "These " ~ batch_rows|length ~ " customers were" }} in the test batch.
-         Open each one with <em>Show in Stripe</em>: the subscription should show the new price, and there should be no
-         new invoice from today.</p>
+         {% if demo %}Check the new monthly price and quantity below. In a real move, you would also check each subscription and invoice in Stripe.{% else %}Open each one with <em>Show in Stripe</em>: the subscription should show the new price, and there should be no
+         new invoice from today.{% endif %}</p>
       <div class="table-box">
       <table>
-        <thead><tr><th>Customer</th><th>Result</th><th>Qty</th><th></th></tr></thead>
+        <thead><tr><th>Customer</th><th>Result</th><th>Qty</th><th>{% if demo %}Price per seat{% endif %}</th></tr></thead>
         <tbody>
         {% for b in batch_rows %}
           <tr><td>{{ who(b) }}</td>
               <td><span class="outcome outcome-{{ b.result }}">{{ b.result|outcome }}</span>{% if b.detail %}<br><span class="muted">{{ b.detail }}</span>{% endif %}</td>
               <td>{{ b.quantity if b.quantity is not none else "—" }}</td>
-              <td>{{ stripe_link(b.subscription_id, live) }}</td></tr>
+              <td>{% if demo %}{{ (b.new_amount if b.result == "updated" else b.old_amount)|money(b.currency) }}{% else %}{{ stripe_link(b.subscription_id, live) }}{% endif %}</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -135,7 +135,7 @@
     <form method="get" action="{{ base }}" id="continue" class="confirm-box">
       <input type="hidden" name="step" value="rest">
       <label class="check"><input type="checkbox" name="checked" value="yes" required{% if checked %} checked{% endif %}>
-        I've checked the test batch customers in Stripe and they look right.</label>
+        I've checked the test batch customers{% if not demo %} in Stripe{% endif %} and they look right.</label>
     </form>
     <details class="another-batch">
       <summary>Move another test batch first</summary>
@@ -146,7 +146,7 @@
     <div class="step-head"><h1>Move a test batch</h1></div>
     {{ job_card() }}
     <section class="block run" id="run">
-      <p>Move a few customers first, then check them in Stripe before moving everyone else.</p>
+      <p>Move a few customers first, then check them{% if not demo %} in Stripe{% endif %} before moving everyone else.</p>
       <p>Nobody is charged today. Each customer keeps paying their current price until their next renewal date, then pays the new price.</p>
       {% set form_kind = "batch" %}{% include "_run_form.html" %}
     </section>
@@ -192,6 +192,7 @@
     {{ job_card() }}
     {% if report and not busy %}
     {% set r = report.counts %}
+    {% if demo %}<p class="demo-tip">Demo complete. Your sample results are saved on <a href="/#demo">Home</a>. You can start again there or <a href="/connect">connect a Stripe account</a>.</p>{% endif %}
     <section class="block" id="report">
       <p class="lead"><strong>{{ r.migrated }}</strong> of {{ r.planned }} customer{{ "s" if r.planned != 1 }} in the plan {{ "is" if r.migrated == 1 else "are" }} now on the new price.</p>
       <ul>
@@ -200,9 +201,9 @@
         {% if r.errors %}<li>{{ r.errors }} couldn't be checked (listed below). Try Check again.</li>{% endif %}
         <li>{{ r.needs_review_from_preview }} {{ "was" if r.needs_review_from_preview == 1 else "were" }} left for your review in the preview.</li>
         <li>{{ r.still_on_current_price }} subscription{{ "s" if r.still_on_current_price != 1 }} in the chosen statuses {{ "is" if r.still_on_current_price == 1 else "are" }} still on the current price{% if r.still_on_current_price %} (normally the ones left for review){% endif %}.</li>
-        <li>In total, Stripe now shows {{ r.total_on_new_price }} subscription{{ "s" if r.total_on_new_price != 1 }} on the new price (canceled ones not counted).</li>
+        <li>In total, {{ "the demo" if demo else "Stripe" }} now shows {{ r.total_on_new_price }} subscription{{ "s" if r.total_on_new_price != 1 }} on the new price (canceled ones not counted).</li>
       </ul>
-      <p class="muted">Checked in Stripe {{ report.generated_at[:16]|replace("T", " ") }} UTC.</p>
+      <p class="muted">Checked {{ "locally" if demo else "in Stripe" }} {{ report.generated_at[:16]|replace("T", " ") }} UTC.</p>
       {% if not_moved %}
       <h3>Not on the new price</h3>
       <div class="table-box">
@@ -240,7 +241,7 @@
     {% elif m.state == "finished" and not busy %}{# the automatic check after a run didn't complete #}
     <section class="block">
       <h2>Check the results</h2>
-      <p>Look up every customer in the plan in Stripe and report who is on the new price. Nothing changes in Stripe.</p>
+      <p>Look up every customer in the plan{% if not demo %} in Stripe{% endif %} and report who is on the new price. Nothing changes in Stripe.</p>
       <form method="post" action="{{ base }}/verify">
         <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
         <button class="button button-secondary" type="submit">Check now</button>

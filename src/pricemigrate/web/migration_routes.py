@@ -266,6 +266,8 @@ def add_migration_routes(app: FastAPI, store: Store, jobs: Jobs, render) -> None
             raise StateError("Every customer in the preview has already been moved.")
         runs = store.runs(migration_id)
 
+        where = "in the demo" if conn["demo"] else "in Stripe"
+
         def again(error: str):
             # Show the error on the step the form was on.
             return page(request, m, conn, status_code=400, run_error=error, checked=checked == "yes",
@@ -282,9 +284,9 @@ def add_migration_routes(app: FastAPI, store: Store, jobs: Jobs, render) -> None
             limit = min(size, pending)
         elif kind == "rest":
             if not runs:
-                return again("Start with a test batch, then check those customers in Stripe before moving the rest.")
+                return again(f"Start with a test batch, then check those customers {where} before moving the rest.")
             if all(r.get("limit") for r in runs) and checked != "yes":
-                return again("Tick the box to confirm you've checked the test batch customers in Stripe.")
+                return again(f"Tick the box to confirm you've checked the test batch customers {where}.")
             limit = None
         else:
             raise HTTPException(400, "Unknown kind of run.")
@@ -305,12 +307,12 @@ def add_migration_routes(app: FastAPI, store: Store, jobs: Jobs, render) -> None
     @app.get("/migrations/{migration_id}/customers.csv")
     def plan_export(migration_id: int):
         m, conn = load(migration_id)
-        return exports.plan_csv(m, store.plan_rows(migration_id), conn["livemode"])
+        return exports.plan_csv(m, store.plan_rows(migration_id), None if conn["demo"] else conn["livemode"])
 
     @app.get("/migrations/{migration_id}/review.csv")
     def review_export(migration_id: int):
         m, conn = load(migration_id)
-        return exports.review_csv(m, store.review_rows(migration_id), conn["livemode"])
+        return exports.review_csv(m, store.review_rows(migration_id), None if conn["demo"] else conn["livemode"])
 
     @app.get("/migrations/{migration_id}/report.csv")
     def report_export(migration_id: int):
@@ -318,4 +320,4 @@ def add_migration_routes(app: FastAPI, store: Store, jobs: Jobs, render) -> None
         report = store.get_report(migration_id)
         if report is None:
             raise HTTPException(404, "There is no report yet. It is made when a run finishes, or with Check again.")
-        return exports.report_csv(m, report, store.plan_rows(migration_id), conn["livemode"])
+        return exports.report_csv(m, report, store.plan_rows(migration_id), None if conn["demo"] else conn["livemode"])

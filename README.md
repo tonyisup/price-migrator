@@ -5,6 +5,8 @@ example for a price increase. It is meant for people who run their business on S
 want to change prices without a developer or a terminal. It runs on your computer and opens in
 your browser. Your Stripe key stays in Windows Credential Manager or the macOS Keychain.
 
+- **Try with sample data** on Home to practice the full flow with 250 simulated customers.
+  No Stripe account, API key or sandbox is needed. Demo history is saved locally.
 - **Nobody is charged on the day it runs.** Each change uses `proration_behavior=none`, so a
   customer keeps paying the current price until their next renewal, then pays the new one. The
   item's quantity, discounts and tax rates are kept.
@@ -27,8 +29,8 @@ your browser. Your Stripe key stays in Windows Credential Manager or the macOS K
 - **One kind of change:** customers on one or more current prices move to one new price with the
   same currency, billing interval and usage type. No quantity, coupon or interval changes,
   nothing that charges now, no Subscription Schedules, no Stripe Connect platforms.
-- **Restricted keys only.** The app refuses full secret keys; its Connect page lists the four
-  permissions the key needs.
+- **Live accounts require restricted keys.** The Connect page lists the four permissions.
+  In a sandbox, you can also use a full test key after acknowledging the warning.
 - It is tested against Stripe API version `2026-11-18.endive` (stripe-python 17.1.0), which is
   pinned.
 

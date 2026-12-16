@@ -7,6 +7,29 @@
 </section>
 {% endif %}
 
+<section class="card demo-card" id="demo">
+  <div class="demo-intro">
+    <div>
+      <h2>Practice with 250 sample customers</h2>
+      <p>Try a Book Club price change from $10 to $15 a month. No Stripe account or key needed.</p>
+    </div>
+    <form method="post" action="/demo">
+      <input type="hidden" name="{{ csrf_field }}" value="{{ csrf_token }}">
+      <button class="button" type="submit">{{ "Start a new demo" if demos else "Try with sample data" }}</button>
+    </form>
+  </div>
+  {% if demos %}
+  <div class="demo-history">
+    {% for d in demos %}
+    {% if loop.index == 2 %}<details><summary>Earlier demos ({{ demos|length - 1 }})</summary>{% endif %}
+    <p><a href="/migrations/{{ d.id }}">{{ "Resume" if d.state == "stopped" else "Open" }} demo #{{ d.id }}</a>
+      · {{ d.state|state }}{% if d.preview_counts %} · {{ d.outcomes.get("updated", 0) }} of {{ d.preview_counts.to_update }} moved{% endif %}</p>
+    {% if loop.last and loop.index > 1 %}</details>{% endif %}
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+
 <section class="card">
   <h1>Stripe accounts</h1>
   {% if connections %}

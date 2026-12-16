@@ -1,6 +1,6 @@
 """Checking a pasted Stripe key before it is saved (SPEC §4.2, §8).
 
-Only restricted keys are accepted: a full secret key can do far more than this app needs.
+Live keys must be restricted. Full sandbox keys require explicit consent.
 The checks are cheap reads (lists of at most one object); write permission can't be checked
 without writing, so a missing "Subscriptions: Write" shows up as a failed test-batch row instead,
 with nothing changed.
@@ -41,13 +41,20 @@ def clean_key(raw: str) -> str:
     return "".join((raw or "").split())
 
 
-def format_problem(key: str) -> str | None:
+def format_problem(key: str, *, allow_test_secret: bool = False) -> str | None:
     """Why this text isn't a usable restricted key, or None if it looks right."""
     if not key:
         return "Paste a key first."
-    if key.startswith(("sk_live_", "sk_test_")):
+    if key.startswith("sk_test_"):
+        if not allow_test_secret:
+            return ("This is a full secret key for a sandbox. Review the warning, tick the sandbox box "
+                    "and paste the key again, or use a restricted test key.")
+        if not re.fullmatch(r"sk_test_[A-Za-z0-9]{10,}", key):
+            return "That sandbox key looks incomplete. Copy the full test key again."
+        return None
+    if key.startswith("sk_live_"):
         return ("That is a full secret key, which can do anything in your Stripe account. For safety this "
-                "app only accepts a restricted key (it starts with rk_). Follow the steps below to create one.")
+                "app requires a restricted live key (rk_live_…).")
     if key.startswith(("pk_live_", "pk_test_")):
         return "That is a publishable key (it starts with pk_). This app needs a restricted key (it starts with rk_)."
     if key.startswith("whsec_"):

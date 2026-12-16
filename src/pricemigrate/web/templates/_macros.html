@@ -23,7 +23,7 @@
   {% if r.customer_name and r.customer_email %}<br><span class="muted">{{ r.customer_email }}</span>{% endif %}
 {% endmacro %}
 
-{% macro stripe_link(sid, live) %}<a href="{{ sid|dashboard(live) }}" target="_blank" rel="noopener noreferrer">Show in Stripe</a>{% endmacro %}
+{% macro stripe_link(sid, live) %}{% if sid.startswith("demo_sub_") %}<span class="muted">Sample</span>{% else %}<a href="{{ sid|dashboard(live) }}" target="_blank" rel="noopener noreferrer">Show in Stripe</a>{% endif %}{% endmacro %}
 
 {% macro hidden_except(params, names) %}
   {% for k, v in params.items() if k not in names %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
